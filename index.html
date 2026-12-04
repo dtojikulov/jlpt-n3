@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="N3 カード">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1d2650">
+<title>N3 単語カード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap">
+<style>
+/* VOICE: calm, focused study tool — one card, nothing else competing.
+   IDEA: the Japanese 単語カード — word cards on a metal ring, one ring per chapter.
+   PICTURE: home = the chapters as rings of cards with progress; study = one large card with its punched hole.
+   COLOUR and TYPE: indigo 藍 ground, white card, 朱 vermilion accent; Anki's blue/red/green counts. Zen Kaku Gothic New + Inter.
+   LAYOUT: counts bar on top, card centred, answer buttons pinned at the bottom for thumbs. */
+:root{color-scheme:light dark;--bg:light-dark(#26315c,#10152b);--bg2:light-dark(#1d2650,#0b0f20);--card:light-dark(#fffdf9,#1b2140);--ink:light-dark(#1b1d24,#eef0f7);--mute:light-dark(#6b6f7c,#9aa1b8);--line:light-dark(#e7e2d8,#2e365c);--soft:light-dark(#f4f1ea,#232a4c);--shu:#e2412e;--shu-soft:light-dark(#fdece8,#3a2230);--on:#f3f4fa;--new:#4f8df5;--lrn:#ef5a4a;--rev:#3fbf7f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,var(--bg) 0%,var(--bg2) 100%) fixed;color:var(--on);font:16px/1.5 Inter,"Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;padding-top:env(safe-area-inset-top)}
+.jp{font-family:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #ffd36a;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:10px;padding:14px max(4vw,16px);max-width:900px;margin:0 auto}
+.brand{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand small{font-weight:400;opacity:.7;margin-left:6px;font-size:14px}
+.counts{display:flex;gap:12px;margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px}
+.counts span{display:flex;align-items:center;gap:5px}
+.counts i{font-style:normal;font-weight:500;font-size:12px;opacity:.75}
+.c-new{color:var(--new)}.c-lrn{color:var(--lrn)}.c-rev{color:var(--rev)}
+.counts .cur{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
+.spacer{margin-left:auto}
+.cloud{width:30px;height:30px;display:grid;place-items:center;color:#8f97b5;flex:none}.cloud svg{width:24px;height:24px}.cloud .ck{opacity:0}
+.cloud[data-s=ok]{color:var(--rev)}.cloud[data-s=ok] .ck{opacity:1}.cloud[data-s=busy]{color:var(--new)}
+.ibtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.08);flex:none}
+.ibtn:hover{background:rgba(255,255,255,.16)}
+.ibtn svg{width:22px;height:22px}
+.ibtn[disabled]{opacity:.3;cursor:default}
+@media(max-width:600px){.brand small{display:none}.counts{gap:9px;font-size:16px}.counts i{display:none}}
+</style>
+<header class="top">
+  <button class="ibtn" id="homeBtn" aria-label="Wróć do rozdziałów" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="brand jp" id="brand">N3 単語カード<small>powtórka</small></div>
+  <div class="counts" id="counts" aria-label="Do zrobienia dziś" hidden>
+    <span class="c-new" id="nNew">0<i>nowe</i></span>
+    <span class="c-lrn" id="nLrn">0<i>nauka</i></span>
+    <span class="c-rev" id="nRev">0<i>powtórki</i></span>
+  </div>
+  <span class="spacer" id="spacer"></span>
+  <span class="cloud" id="cloud" data-s="local" role="img" aria-label="Zapis postępu" title="Zapis postępu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/><path class="ck" d="m9.5 13.5 2 2 3.5-4"/></svg></span>
+  <button class="ibtn" id="undoBtn" title="Cofnij (Z)" aria-label="Cofnij ostatnią odpowiedź" disabled hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="ibtn" id="setBtn" title="Ustawienia" aria-label="Ustawienia i kopia zapasowa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+</header>
+
+<style>
+.home{max-width:900px;margin:0 auto;padding:4px max(4vw,16px) 40px}
+.all{background:var(--card);color:var(--ink);border-radius:22px;padding:22px clamp(18px,4vw,30px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 20px;align-items:center;box-shadow:0 30px 60px -24px rgba(0,0,0,.55)}
+.all h1{margin:0;font-size:clamp(26px,4.4vw,36px);line-height:1.08}
+.all p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.go{height:54px;padding:0 26px;border-radius:14px;background:var(--shu);color:#fff;font-weight:700;font-size:17px;white-space:nowrap}
+.trio{display:flex;gap:14px;font-weight:700;font-variant-numeric:tabular-nums;font-size:15px;margin-top:10px}
+.trio span{display:flex;gap:4px;align-items:baseline}.trio i{font-style:normal;font-weight:500;font-size:12px;color:var(--mute)}
+.meter{grid-column:1/-1;height:8px;border-radius:99px;background:var(--soft);overflow:hidden;display:flex}
+.meter b{display:block;height:100%}
+.part{margin-top:30px}
+.part h2{font-size:15px;font-weight:600;margin:0 0 10px;color:#c9cee3;display:flex;gap:10px;align-items:baseline}
+.part h2 span{color:#8f97b5;font-weight:400;font-size:13px}
+.decks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.deck{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px 12px 12px 14px;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:4px 10px;align-items:center;text-align:left;width:100%}
+.deck:hover{background:rgba(255,255,255,.1)}
+.deck .no{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums;color:#8f97b5;align-self:start;padding-top:1px}
+.deck .t{font-weight:700;font-size:16px;line-height:1.25}
+.deck .s{font-size:13px;color:#aab1c9;line-height:1.3}
+.deck .cnt{display:flex;gap:8px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;justify-self:end;align-self:start}
+.deck .cnt .z{opacity:.28}
+.deck .bar2{grid-column:2/-1;height:5px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;display:flex;margin-top:4px}
+.deck .bar2 b{display:block;height:100%}
+.deck .acts{grid-column:2/-1;display:flex;gap:8px;margin-top:6px}
+.mini{height:36px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.1);font-size:14px;font-weight:600}
+.mini.p{background:var(--on);color:#1b1d24}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:#aab1c9;margin-top:14px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tipbox{margin-top:28px;font-size:14px;color:#aab1c9;line-height:1.55;max-width:70ch}
+@media(max-width:600px){.all{grid-template-columns:1fr}.go{width:100%}}
+</style>
+<section class="home" id="home">
+  <div class="all">
+    <div><h1 class="jp">全部の単語</h1><p id="allSub">Wszystkie rozdziały razem</p>
+      <div class="trio" id="allTrio"></div></div>
+    <button class="go" id="goAll">Ucz się wszystkiego</button>
+    <div class="meter" id="allMeter" aria-hidden="true"></div>
+  </div>
+  <div class="legend"><span><b style="background:#3fbf7f"></b>opanowane (≥ 21 d)</span><span><b style="background:#a7d8b9"></b>młode</span><span><b style="background:#ef5a4a"></b>w nauce</span><span><b style="background:rgba(127,140,180,.35)"></b>nowe</span></div>
+  <div id="parts"></div>
+  <p class="tipbox" id="homeTip"></p>
+</section>
+
+<style>
+main{max-width:900px;margin:0 auto;padding:12px max(4vw,16px) 150px}
+.card{position:relative;background:var(--card);color:var(--ink);border-radius:22px;padding:34px clamp(20px,5vw,48px) 30px;min-height:min(64vh,700px);box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 30px 60px -20px rgba(0,0,0,.55),0 8px 18px -8px rgba(0,0,0,.4);display:flex;flex-direction:column}
+.card::before,.card::after{content:"";position:absolute;left:18px;right:18px;height:12px;border-radius:0 0 18px 18px;background:var(--card);opacity:.55;bottom:-10px;z-index:-1}
+.card::after{left:34px;right:34px;bottom:-19px;opacity:.3}
+.hole{position:absolute;top:18px;left:20px;width:22px;height:22px;border-radius:50%;background:var(--bg);box-shadow:inset 0 2px 4px rgba(0,0,0,.45),0 0 0 3px var(--line)}
+.ring{position:absolute;top:-20px;left:9px;width:44px;height:58px;border:5px solid #c9ccd6;border-bottom-color:transparent;border-radius:50%;transform:rotate(-14deg);pointer-events:none;opacity:.85}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-left:40px;color:var(--mute);font-size:13px}
+.meta .chap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.star{color:var(--shu);font-weight:700;white-space:nowrap}
+.front{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:26px 0 10px;text-align:center}
+.word{font-weight:700;line-height:1.1;font-size:clamp(46px,11vw,96px);overflow-wrap:anywhere;text-wrap:balance}
+.word.long{font-size:clamp(32px,7vw,62px)}
+.speak{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;background:var(--shu-soft);color:var(--shu);font-weight:600;font-size:15px}
+.speak svg{width:20px;height:20px}
+.speak.on svg .w{animation:pulse .8s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.25}to{opacity:1}}
+.amsg{margin:-6px 0 0;font-size:14px;color:var(--shu);max-width:420px}
+.back{border-top:2px dashed var(--line);margin-top:10px;padding-top:22px;text-align:center;display:none}
+.card.shown .back{display:block;animation:rise .22s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.reading{color:var(--shu);font-weight:700;font-size:clamp(26px,5vw,38px);line-height:1.25}
+.mean{font-size:clamp(19px,3vw,23px);font-weight:600;margin-top:6px;text-wrap:balance}
+.note{margin:18px auto 0;max-width:560px;text-align:left;font-size:15px;line-height:1.5;color:var(--mute);padding:10px 14px;border-radius:10px;background:var(--soft)}
+.note.trap{background:var(--shu-soft);color:var(--ink);border-left:4px solid var(--shu)}
+.note:empty{display:none}
+.hint{color:var(--mute);font-size:13px;text-align:center;margin-top:auto;padding-top:14px}
+@media(max-width:600px){.hint{display:none}.card{min-height:58vh}}
+</style>
+<main id="study" hidden>
+  <article class="card" id="card" aria-live="polite">
+    <div class="ring"></div><div class="hole"></div>
+    <div class="meta"><span class="chap" id="chap"></span><span class="star" id="star"></span></div>
+    <div class="front">
+      <div class="word jp" id="word"></div>
+      <button class="speak" id="speakBtn" hidden aria-label="Odtwórz wymowę (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="none"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><span>Posłuchaj</span></button>
+      <p class="amsg" id="amsg" hidden></p>
+    </div>
+    <div class="back">
+      <div class="reading jp" id="reading"></div>
+      <div class="mean" id="mean"></div>
+      <div class="note jp" id="note"></div>
+    </div>
+    <div class="hint" id="hint">Spacja — pokaż odpowiedź · 1–4 — ocena · R — wymowa · Z — cofnij</div>
+  </article>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px max(4vw,16px) max(16px,env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg2) 60%,transparent)}
+.bar-in{max-width:900px;margin:0 auto}
+.show{width:100%;height:60px;border-radius:16px;background:var(--on);color:#1b1d24;font-weight:700;font-size:18px}
+.grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.g{height:68px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:#fff;line-height:1.2}
+.g small{font-weight:500;font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}
+.g1{background:#c9473a}.g2{background:#7d6f62}.g3{background:#2f9a64}.g4{background:#3a78d6}
+.g:active,.show:active,.go:active{transform:translateY(1px)}
+</style>
+<nav class="bar" id="bar" hidden><div class="bar-in">
+  <button class="show" id="showBtn">Pokaż odpowiedź</button>
+  <div class="grades" id="grades" hidden>
+    <button class="g g1" data-g="1">Znowu<small id="i1"></small></button>
+    <button class="g g2" data-g="2">Trudne<small id="i2"></small></button>
+    <button class="g g3" data-g="3">Dobrze<small id="i3"></small></button>
+    <button class="g g4" data-g="4">Łatwe<small id="i4"></small></button>
+  </div>
+</div></nav>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(5,8,20,.6);display:none;z-index:10;overflow:auto;padding:max(3vw,12px);padding-top:max(3vw,12px,env(safe-area-inset-top))}
+.sheet.open{display:block}
+.panel{max-width:760px;margin:0 auto;background:var(--card);color:var(--ink);border-radius:20px;padding:22px clamp(16px,4vw,32px) 28px}
+.panel h2{margin:0;font-size:24px;line-height:1.1}
+.panel h3{font-size:16px;margin:24px 0 8px}
+.panel p{margin:6px 0;font-size:15px;color:var(--mute);line-height:1.5}
+.phead{display:flex;align-items:center;gap:10px}
+.phead .ibtn{margin-left:auto;background:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pill{min-height:44px;padding:0 16px;border-radius:12px;background:var(--soft);font-weight:600;font-size:15px}
+.pill.p{background:var(--ink);color:var(--card)}
+.tog{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px}
+.tog input[type=checkbox]{width:22px;height:22px;accent-color:var(--shu)}
+.num{width:90px;height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font-size:16px;padding:0 10px}
+textarea{width:100%;min-height:90px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px;resize:vertical}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stat{background:var(--soft);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mute)}
+.danger{background:var(--shu-soft);color:var(--shu)}
+.okmsg{font-size:14px;font-weight:600;color:var(--rev)}
+.wl{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+.wl td{border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
+.wl .w{font-weight:700;font-size:17px;white-space:nowrap}
+.wl .r{color:var(--shu);font-size:14px}
+.wl .st{width:12px;padding-left:0}
+.wl .st b{display:inline-block;width:9px;height:9px;border-radius:50%;margin-top:8px}
+.wl .tr td{background:var(--shu-soft)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wl{font-size:14px}.wl .w{white-space:normal}}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Ustawienia">
+  <div class="panel">
+    <div class="phead"><h2>Ustawienia</h2><button class="ibtn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <h3>Postęp</h3>
+    <div class="stats" id="stats"></div>
+    <p id="sync">Sprawdzam, gdzie zapisywać postęp…</p>
+    <h3>Sesja</h3>
+    <label class="tog"><input type="checkbox" id="optStar"> Tylko słowa podchwytliwe ★</label>
+    <label class="tog"><input type="checkbox" id="optAuto"> Odtwarzaj wymowę automatycznie</label>
+    <label class="tog"><input type="checkbox" id="optSlow"> Wolniejsza wymowa</label>
+    <label class="tog">Nowych słów dziennie (na rozdział) <input class="num" type="number" id="optLimit" min="0" max="500" inputmode="numeric"></label>
+    <h3>Kopia zapasowa postępu</h3>
+    <p>Kod zawiera cały postęp. Wklej go na innym urządzeniu albo zachowaj w notatkach — gdyby przeglądarka wyczyściła dane, przywrócisz wszystko jednym ruchem.</p>
+    <div class="row"><button class="pill p" id="copyCode">Kopiuj kod postępu</button><button class="pill" id="dlFile" hidden>Pobierz plik</button><label class="pill" style="display:inline-flex;align-items:center">Wczytaj z pliku<input type="file" id="upFile" accept=".txt,.json,text/plain,application/json" hidden></label><span class="okmsg" id="copyMsg"></span></div>
+    <textarea id="codeBox" placeholder="Wklej tutaj kod postępu, żeby go przywrócić…" aria-label="Kod postępu"></textarea>
+    <div class="row" style="margin-top:8px"><button class="pill" id="importBtn">Przywróć z kodu</button><span class="okmsg" id="importMsg"></span></div>
+    <h3>Reset</h3>
+    <div class="row"><button class="pill danger" id="resetBtn">Wyzeruj cały postęp</button></div>
+  </div>
+</div>
+<div class="sheet" id="words" role="dialog" aria-modal="true" aria-label="Lista słów">
+  <div class="panel">
+    <div class="phead"><h2 id="wTitle" class="jp"></h2><button class="ibtn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p id="wSub"></p>
+    <div class="row"><button class="pill p" id="wStudy">Ucz się tego rozdziału</button></div>
+    <table class="wl" id="wList"></table>
+  </div>
+</div>
+
+<script id="data" type="application/json">{"chapters":[[1,"時間","Czas"],[2,"家族・友人","Rodzina i przyjaciele"],[3,"食べる・飲む","Jedzenie i picie"],[4,"料理・味","Gotowanie i smak"],[5,"レストラン","Restauracja"],[6,"毎日の生活","Życie codzienne"],[7,"電車","Pociągi"],[8,"飛行機・バス・車","Samolot, autobus, samochód"],[9,"家","Dom"],[10,"街","Miasto"],[11,"お金・売る・買う","Pieniądze, kupowanie"],[12,"服・靴","Ubrania i buty"],[13,"色・形","Kolory i kształty"],[14,"数・量","Liczby i ilość"],[15,"趣味・活動","Hobby i aktywność"],[16,"郵便・宅配","Poczta i kurier"],[17,"人生","Życie"],[18,"国・社会","Państwo i społeczeństwo"],[19,"産業・技術","Przemysł i technika"],[20,"材料・道具","Materiały i narzędzia"],[21,"自然①","Przyroda i człowiek"],[22,"自然②","Istoty żywe i człowiek"],[23,"体・健康","Ciało i zdrowie"],[24,"気持ち","Uczucia"],[25,"学校","Szkoła"],[26,"大学","Uniwersytet"],[27,"仕事・職業","Praca i zawody"],[28,"パソコン・ネット","Komputery i internet"],[29,"人と人・グループ","Relacje i grupy"],[30,"どんな人?","Jaki człowiek?"],[31,"どんなもの?どんなこと?","Jakie rzeczy?"],[32,"どのように?","W jaki sposób?"],[33,"位置・方向","Położenie i kierunek"],[34,"擬音語・擬態語①","Onomatopeje ①"],[35,"擬音語・擬態語②","Onomatopeje ②"],[36,"複合動詞①","Czasowniki złożone ①"],[37,"複合動詞②","Czasowniki złożone ②"],[38,"基本動詞①","Czasowniki podstawowe ①"],[39,"基本動詞②","Czasowniki podstawowe ②"],[40,"「〜する」の動詞①","Czasowniki z する ①"],[41,"「〜する」の動詞②","Czasowniki z する ②"],[42,"カタカナ語","Słowa w katakanie"],[43,"慣用句","Idiomy"],[44,"言葉のいろいろな形","Formy słów"],[45,"言葉を作る一字","Przedrostki i przyrostki"]],"cards":[["1-0",1,"現在","げんざい","teraz, obecnie","",0],["1-1",1,"将来","しょうらい","przyszłość (czyjaś, osobista)","将来の夢 = marzenie na przyszłość. 未来(みらい) = przyszłość abstrakcyjna, świata",1],["1-2",1,"早朝","そうちょう","wczesny ranek","czytanie そう, nie はや",1],["1-3",1,"昼間","ひるま","pora dzienna, za dnia","",0],["1-4",1,"日中","にっちゅう","w ciągu dnia, za dnia","PUŁAPKA: nie „Japonia–Chiny”! 日中はずっと雨 = cały dzień padało",1],["1-5",1,"夜中","よなか","środek nocy","czytanie よ-, nie や-",1],["1-6",1,"深夜","しんや","późna noc, głęboka noc","= 真夜中(まよなか)",0],["1-7",1,"平日","へいじつ","dzień powszedni","じつ, nie にち",1],["1-8",1,"祝日","しゅくじつ","święto państwowe","休日(きゅうじつ) = dzień wolny (ogólnie)",0],["1-9",1,"月末","げつまつ","koniec miesiąca","げつ, nie つき. Podobnie 年末(ねんまつ)",1],["1-10",1,"年末年始","ねんまつねんし","przełom roku (koniec i początek)","始 = し",1],["1-11",1,"上旬","じょうじゅん","pierwsza dekada miesiąca (1–10)","= 初旬(しょじゅん)",0],["1-12",1,"中旬","ちゅうじゅん","druga dekada miesiąca (11–20)","",0],["1-13",1,"下旬","げじゅん","ostatnia dekada miesiąca (21–31)","PUŁAPKA: げ, nie か/した",1],["1-14",1,"連休","れんきゅう","kilka dni wolnych z rzędu","",0],["1-15",1,"週明け","しゅうあけ","początek tygodnia (po weekendzie)","返事は週明けでいい? = odpowiedź na poniedziałek",0],["1-16",1,"年明け","としあけ","początek nowego roku","PUŁAPKA: とし, nie ねん. 休み明け = po wolnym",1],["1-17",1,"年中無休","ねんじゅうむきゅう","otwarte cały rok bez przerw","無休 = bez dni wolnych",1],["2-0",2,"両親","りょうしん","rodzice (oboje)","親(おや) = rodzic; 父親・母親",0],["2-1",2,"祖父","そふ","dziadek (mój)","そふ / 祖母 = そぼ. Cudzy: おじいさん",1],["2-2",2,"息子","むすこ","syn","nietypowe czytanie",1],["2-3",2,"甥","おい","bratanek / siostrzeniec","姪(めい) = bratanica / siostrzenica — łatwo pomylić",1],["2-4",2,"孫","まご","wnuk / wnuczka","",0],["2-5",2,"嫁","よめ","synowa; panna młoda / żona","",0],["2-6",2,"長男","ちょうなん","najstarszy syn","次男 = じなん (nie つぎ), 三男 = さんなん",1],["2-7",2,"長女","ちょうじょ","najstarsza córka","次女 = じじょ",0],["2-8",2,"親戚","しんせき","krewny","= 親類(しんるい)",0],["2-9",2,"知り合い","しりあい","znajomy","= 知人(ちじん). 友人 = przyjaciel (formalnie)",0],["2-10",2,"先輩","せんぱい","starszy kolega (stażem)","⇔ 後輩(こうはい) = młodszy stażem",0],["2-11",2,"上司","じょうし","przełożony, szef","⇔ 部下(ぶか) = podwładny",0],["2-12",2,"同僚","どうりょう","współpracownik","りょう — trudne kanji",1],["2-13",2,"仲間","なかま","kompan, towarzysz, ekipa","",0],["2-14",2,"同級生","どうきゅうせい","kolega z klasy (rocznika)","",0],["2-15",2,"家庭","かてい","dom (rodzina), gospodarstwo domowe","庭 = ogród, ale 家庭 = rodzina, ognisko domowe",1],["2-16",2,"実家","じっか","dom rodzinny (rodziców)","PUŁAPKA: nie „prawdziwy dom”; wracam do rodziców = 実家に帰る",1],["2-17",2,"他人","たにん","obcy, inny człowiek","",0],["2-18",2,"独身","どくしん","stanu wolnego, singiel","",0],["2-19",2,"うち","うち","mój dom; „my/nasz”","うちの息子 = mój syn; うちの会社 = nasza firma",1],["3-0",3,"噛む","かむ","gryźć, przeżuwać","",0],["3-1",3,"かじる","かじる","nadgryzać, ogryzać","np. jabłko w całości",1],["3-2",3,"なめる","なめる","lizać","też: lekceważyć kogoś (人をなめる)",1],["3-3",3,"味わう","あじわう","smakować, delektować się","",0],["3-4",3,"酔う","よう","upić się; mieć chorobę lokomocyjną","車に酔う = choroba lokomocyjna! 酔っぱらう = schlać się",1],["3-5",3,"のどが渇く","のどがかわく","chce się pić","渇く (pragnienie) ≠ 乾く (wyschnąć) — oba かわく",1],["3-6",3,"食欲","しょくよく","apetyt","食欲がある / ない",0],["3-7",3,"食べ過ぎる","たべすぎる","przejadać się","～過ぎる: 飲み過ぎる, 甘過ぎる",0],["3-8",3,"自炊する","じすいする","gotować samemu dla siebie","nie „samozapłon”; 炊 = gotować ryż",1],["3-9",3,"昼食","ちゅうしょく","obiad (lunch)","ちゅう, nie ひる. 夕食 = ゆうしょく",1],["3-10",3,"夜食","やしょく","przekąska nocna","や-, nie よる",1],["3-11",3,"定食","ていしょく","zestaw obiadowy","てい, nie じょう",1],["3-12",3,"おかわり","おかわり","dokładka","",0],["3-13",3,"おかず","おかず","dodatek do ryżu (danie)","",0],["3-14",3,"惣菜","そうざい","gotowe dania (na wynos)","",0],["3-15",3,"冷凍食品","れいとうしょくひん","mrożonki","",0],["3-16",3,"缶詰","かんづめ","konserwa","づめ (詰める). 空き缶(あきかん) = pusta puszka",1],["3-17",3,"ピーマン","ピーマン","zielona papryka","PUŁAPKA: nie „pieprz”! pieprz = こしょう",1],["4-0",4,"刻む","きざむ","siekać, kroić drobno","",0],["4-1",4,"皮をむく","かわをむく","obierać ze skóry","",0],["4-2",4,"炒める","いためる","smażyć (mieszając, stir-fry)","≠ 揚げる (głęboki tłuszcz), ≠ 焼く (piec/grillować)",1],["4-3",4,"蒸す","むす","gotować na parze","też: 蒸し暑い = parno",1],["4-4",4,"煮る","にる","dusić, gotować w wywarze","≠ ゆでる (gotować w samej wodzie, np. jajko)",1],["4-5",4,"揚げる","あげる","smażyć w głębokim tłuszczu","",0],["4-6",4,"熱する","ねっする","rozgrzewać (patelnię)","",0],["4-7",4,"注ぐ","そそぐ","nalewać, wlewać","też つぐ (nalewać do kieliszka)",1],["4-8",4,"炊く","たく","gotować ryż","ご飯を炊く — tylko do ryżu",1],["4-9",4,"沸かす","わかす","zagotować (wodę)","お湯を沸かす; 沸く = zagotować się",1],["4-10",4,"温める","あたためる","podgrzewać (jedzenie)","温める (rzeczy) vs 暖める (pokój/powietrze)",1],["4-11",4,"冷める","さめる","wystygnąć (z gorącego)","PUŁAPKA: 冷める (gorące→letnie) vs 冷える (ochłodzić się). スープが冷める / ビールが冷える",1],["4-12",4,"冷やす","ひやす","schładzać","ビールを冷やす",0],["4-13",4,"焦げる","こげる","przypalić się","焦がす = przypalić coś",0],["4-14",4,"辛い","からい","ostry (pikantny)","PUŁAPKA: to samo kanji = つらい (ciężki, bolesny)",1],["4-15",4,"塩辛い","しおからい","słony","= しょっぱい",0],["4-16",4,"苦い","にがい","gorzki","PUŁAPKA: 苦しい = くるしい (męczący); 苦手 = にがて",1],["4-17",4,"味が濃い","あじがこい","mocny smak","⇔ 味が薄い(うすい) = mdły",0],["4-18",4,"調味料","ちょうみりょう","przyprawy","",0],["4-19",4,"酢","す","ocet","tylko jedna sylaba",1],["4-20",4,"新鮮な","しんせんな","świeży","",0],["4-21",4,"腐る","くさる","psuć się, gnić","",0],["5-0",5,"外食する","がいしょくする","jeść na mieście","",0],["5-1",5,"持ち帰り","もちかえり","na wynos","= テイクアウト",0],["5-2",5,"会計が済む","かいけいがすむ","rachunek jest uregulowany","済む = skończyć się, załatwić",1],["5-3",5,"勘定","かんじょう","rachunek","お勘定お願いします",0],["5-4",5,"伝票","でんぴょう","rachunek (kwit), paragon zamówienia","ぴょう",1],["5-5",5,"取り消す","とりけす","anulować","= キャンセルする; 注文を取り消す",0],["5-6",5,"皿を下げる","さらをさげる","zabrać talerz (ze stołu)","下げる = sprzątnąć, nie „obniżyć”",1],["5-7",5,"サービス","サービス","gratis, za darmo; obsługa","PUŁAPKA: コーヒーはサービスです = kawa gratis!",1],["5-8",5,"居酒屋","いざかや","izakaya (japoński bar)","",0],["5-9",5,"バイキング","バイキング","bufet „jedz ile chcesz”","PUŁAPKA: nie Wikingowie / nie „biking”",1],["5-10",5,"禁煙席","きんえんせき","miejsca dla niepalących","⇔ 喫煙席(きつえんせき)",0],["5-11",5,"満席","まんせき","brak wolnych miejsc","",0],["6-0",6,"目が覚める","めがさめる","obudzić się","覚める (intrans.) / 覚ます (trans.); 目覚まし時計 = budzik",1],["6-1",6,"歯を磨く","はをみがく","myć zęby","磨く = polerować, szlifować",1],["6-2",6,"着替える","きがえる","przebrać się","",0],["6-3",6,"化粧","けしょう","makijaż","trudne czytanie: け-しょう",1],["6-4",6,"服装","ふくそう","ubiór, strój","",0],["6-5",6,"外出する","がいしゅつする","wyjść (z domu)","",0],["6-6",6,"出勤する","しゅっきんする","iść do pracy (stawić się)","通勤(つうきん) = dojeżdżać do pracy",1],["6-7",6,"帰宅する","きたくする","wrócić do domu","",0],["6-8",6,"食器を片づける","しょっきをかたづける","sprzątnąć naczynia","",0],["6-9",6,"くつろぐ","くつろぐ","odprężyć się, rozluźnić","",0],["6-10",6,"家事","かじ","prace domowe","PUŁAPKA: 火事 (pożar) też かじ!",1],["6-11",6,"洗濯物を干す","せんたくものをほす","wieszać pranie","干す = suszyć; 乾く = wyschnąć",1],["6-12",6,"洗剤","せんざい","detergent","石けん(せっけん) = mydło",1],["6-13",6,"汚れを落とす","よごれをおとす","usuwać brud/plamy","落ちる: 汚れが落ちる = plama schodzi",1],["6-14",6,"拭く","ふく","wycierać (ścierką)","PUŁAPKA: ≠ 吹く (dmuchać), oba ふく",1],["6-15",6,"ゴミを分別する","ごみをぶんべつする","segregować śmieci","PUŁAPKA: ぶんべつ; ふんべつ = rozsądek",1],["6-16",6,"粗大ゴミ","そだいごみ","odpady wielkogabarytowe","",0],["6-17",6,"回収","かいしゅう","odbiór, zbiórka","",0],["6-18",6,"寝坊する","ねぼうする","zaspać","",0],["6-19",6,"世話をする","せわをする","opiekować się","犬の世話",0],["7-0",7,"乗り換える","のりかえる","przesiadać się","",0],["7-1",7,"乗り越す","のりこす","przejechać swoją stację","= 乗り過ごす(のりすごす)",0],["7-2",7,"乗り遅れる","のりおくれる","spóźnić się na (pociąg)","",0],["7-3",7,"席をゆずる","せきをゆずる","ustąpić miejsca","",0],["7-4",7,"間に合う","まにあう","zdążyć","też: wystarczyć (足りる)",1],["7-5",7,"特急","とっきゅう","ekspres specjalny","っきゅう",1],["7-6",7,"快速","かいそく","pociąg pospieszny (rapid)","",0],["7-7",7,"各駅停車","かくえきていしゃ","osobowy (staje wszędzie)","= 各駅",0],["7-8",7,"時刻表","じこくひょう","rozkład jazdy","",0],["7-9",7,"ダイヤ","ダイヤ","rozkład kursowania pociągów","PUŁAPKA: nie diament; ダイヤが乱れる = rozkład zaburzony",1],["7-10",7,"乗客","じょうきゃく","pasażer","きゃく, nie かく",1],["7-11",7,"車掌","しゃしょう","konduktor","",0],["7-12",7,"〜行き","〜ゆき/いき","w kierunku ~","東京行き",0],["7-13",7,"上り","のぼり","w stronę Tokio/centrum","⇔ 下り(くだり)",0],["7-14",7,"終点","しゅうてん","stacja końcowa","終電(しゅうでん) = ostatni pociąg dnia!",1],["7-15",7,"通過する","つうかする","przejechać bez zatrzymania","",0],["7-16",7,"発車する","はっしゃする","odjeżdżać","",0],["7-17",7,"列車","れっしゃ","pociąg (skład)","",0],["7-18",7,"車両","しゃりょう","wagon","",0],["7-19",7,"踏切","ふみきり","przejazd kolejowy","",0],["7-20",7,"片道","かたみち","w jedną stronę","⇔ 往復(おうふく) = tam i z powrotem",0],["7-21",7,"指定席","していせき","miejsce rezerwowane","⇔ 自由席 = bez rezerwacji",0],["7-22",7,"通路側","つうろがわ","od strony przejścia","⇔ 窓側(まどがわ)",0],["8-0",8,"〜便","〜びん","lot nr ~; kurs","PUŁAPKA: 便 = びん (lot/poczta), べん (wygoda: 便利)",1],["8-1",8,"直行便","ちょっこうびん","lot bezpośredni","",0],["8-2",8,"経由","けいゆ","przez (tranzyt)","バンコク経由",0],["8-3",8,"税関","ぜいかん","urząd celny","",0],["8-4",8,"免税店","めんぜいてん","sklep wolnocłowy","",0],["8-5",8,"出迎える","でむかえる","wyjść na spotkanie (np. na lotnisko)","",0],["8-6",8,"荷物を預ける","にもつをあずける","oddać bagaż (na przechowanie)","PUŁAPKA: 預ける = oddać komuś; 預かる = przyjąć na przechowanie",1],["8-7",8,"停留所","ていりゅうじょ","przystanek","じょ (nie しょ) — = バス停",1],["8-8",8,"運賃","うんちん","opłata za przejazd","",0],["8-9",8,"路線","ろせん","trasa, linia","",0],["8-10",8,"歩道","ほどう","chodnik","⇔ 車道(しゃどう) = jezdnia",0],["8-11",8,"免許","めんきょ","prawo jazdy, licencja","",0],["8-12",8,"行き先","いきさき","cel podróży","",0],["8-13",8,"タクシーを拾う","タクシーをひろう","złapać taksówkę","拾う = podnieść z ziemi! = タクシーを捕まえる",1],["9-0",9,"居間","いま","salon, pokój dzienny","PUŁAPKA: też いま jak „teraz”",1],["9-1",9,"台所","だいどころ","kuchnia","",0],["9-2",9,"天井","てんじょう","sufit","じょう — nietypowe",1],["9-3",9,"床","ゆか","podłoga","też とこ (posłanie)",1],["9-4",9,"廊下","ろうか","korytarz","",0],["9-5",9,"柱","はしら","filar, słup","",0],["9-6",9,"マンション","マンション","mieszkanie w bloku (apartamentowiec)","PUŁAPKA: nie rezydencja!",1],["9-7",9,"扇風機","せんぷうき","wentylator","",0],["9-8",9,"毛布","もうふ","koc","",0],["9-9",9,"コンセント","コンセント","gniazdko elektryczne","PUŁAPKA: nie „zgoda” (consent)",1],["9-10",9,"大家","おおや","właściciel mieszkania (wynajmujący)","PUŁAPKA: nie たいか (wielki mistrz)",1],["9-11",9,"飾る","かざる","dekorować","",0],["10-0",10,"雑貨屋","ざっかや","sklep z drobiazgami","",0],["10-1",10,"美容院","びよういん","salon fryzjerski / kosmetyczny","PUŁAPKA: びょういん (病院) = szpital — różnica jednej sylaby!",1],["10-2",10,"薬局","やっきょく","apteka (z receptami)","薬屋(くすりや) = sklep z lekami",0],["10-3",10,"不動産屋","ふどうさんや","biuro nieruchomości","",0],["10-4",10,"劇場","げきじょう","teatr","",0],["10-5",10,"競技場","きょうぎじょう","stadion","",0],["10-6",10,"商店街","しょうてんがい","ulica handlowa","",0],["10-7",10,"広場","ひろば","plac","ひろば, nie こうじょう (工場 = fabryka)",1],["10-8",10,"空き地","あきち","pusta działka","",0],["10-9",10,"看板","かんばん","szyld","",0],["10-10",10,"広告","こうこく","reklama, ogłoszenie","",0],["10-11",10,"活気がある","かっきがある","tętniący życiem","",0],["10-12",10,"にぎわう","にぎわう","tętnić ruchem, być gwarnym","",0],["10-13",10,"人通り","ひとどおり","ruch pieszy","人通りが多い",0],["10-14",10,"通行人","つうこうにん","przechodzień","",0],["10-15",10,"人ごみ","ひとごみ","tłum","",0],["11-0",11,"お札","おさつ","banknot","= 紙幣(しへい). ★ ≠ おふだ (talizman)",0],["11-1",11,"硬貨","こうか","moneta","PUŁAPKA: 効果(こうか) = efekt",1],["11-2",11,"小銭","こぜに","drobne","ぜに",1],["11-3",11,"両替する","りょうがえする","wymieniać (walutę, na drobne)","",0],["11-4",11,"お金を崩す","おかねをくずす","rozmienić pieniądze","崩す = zburzyć — tu: rozmienić",1],["11-5",11,"お金をおろす","おかねをおろす","wypłacić z konta","",0],["11-6",11,"振り込む","ふりこむ","przelać na konto","",0],["11-7",11,"節約する","せつやくする","oszczędzać (nie marnować)","≠ 貯める (odkładać, ciułać)",1],["11-8",11,"貯金","ちょきん","oszczędności","= お金を貯める(ためる)",0],["11-9",11,"売り切れ","うりきれ","wyprzedane","",0],["11-10",11,"売上","うりあげ","obroty, sprzedaż","",0],["11-11",11,"市場","いちば","targ","PUŁAPKA: しじょう = rynek (ekonomia)",1],["11-12",11,"金額","きんがく","kwota","",0],["11-13",11,"負ける","まける","opuścić cenę, dać rabat","PUŁAPKA: nie tylko „przegrać”! 100円負けて",1],["11-14",11,"特売","とくばい","wyprzedaż specjalna","",0],["11-15",11,"2割引","にわりびき","20% zniżki","PUŁAPKA: 割 = 10%, nie 2%!",1],["11-16",11,"定価","ていか","cena katalogowa","半額(はんがく) = połowa ceny",1],["11-17",11,"行列に並ぶ","ぎょうれつにならぶ","stać w kolejce","ぎょう, nie こう",1],["11-18",11,"含む","ふくむ","zawierać, wliczać","消費税を含む",0],["11-19",11,"物価","ぶっか","ceny (poziom cen)","ぶっか, nie もの-",1],["11-20",11,"得をする","とくをする","zyskać","⇔ 損をする(そん)",0],["11-21",11,"借金","しゃっきん","dług","しゃっ",1],["12-0",12,"はく","はく","wkładać (spodnie, buty, spódnicę)","PUŁAPKA: 着る tylko na górną część / całe ubranie",1],["12-1",12,"締める","しめる","zawiązać (krawat, pas)","",0],["12-2",12,"巻く","まく","owinąć (szal)","",0],["12-3",12,"はめる","はめる","włożyć (pierścionek, rękawiczki)","",0],["12-4",12,"はずす","はずす","zdjąć (okulary, zegarek, krawat)","≠ ぬぐ (zdjąć ubranie)",1],["12-5",12,"かける","かける","założyć (okulary)","めがねをかける",0],["12-6",12,"パンツ","パンツ","majtki; spodnie","dwuznaczne",1],["12-7",12,"手袋","てぶくろ","rękawiczki","",0],["12-8",12,"襟","えり","kołnierz","",0],["12-9",12,"長袖","ながそで","długi rękaw","⇔ 半袖(はんそで)",0],["12-10",12,"柄","がら","wzór (na tkaninie)","≠ え (rękojeść). 模様(もよう) = wzór, deseń",1],["12-11",12,"派手な","はでな","krzykliwy, jaskrawy","⇔ 地味な(じみ) = skromny, stonowany",0],["12-12",12,"上品な","じょうひんな","elegancki, wytworny","⇔ 下品(げひん) = wulgarny",0],["13-0",13,"茶色","ちゃいろ","brązowy","PUŁAPKA: nie „kolor herbaty zielonej”; 茶色い髪 = brązowe włosy",1],["13-1",13,"灰色","はいいろ","szary","灰 = popiół",1],["13-2",13,"紫","むらさき","fioletowy","",0],["13-3",13,"緑","みどり","zielony","青 (あお) bywa też „zielony”: 青信号, 青りんご",1],["13-4",13,"真っ黒になる","まっくろになる","bardzo się opalić","idiom: 海に行って真っ黒になった",1],["13-5",13,"真っ赤な顔","まっかなかお","czerwona (ze złości/wstydu) twarz","真っ赤 = まっか (nie まっあか)",1],["13-6",13,"真っ青な顔","まっさおなかお","blada jak ściana twarz","PUŁAPKA: まっさお, i znaczy „blady”, nie „niebieski”!",1],["13-7",13,"無地","むじ","gładki (bez wzoru)","",0],["13-8",13,"水玉","みずたま","groszki (wzór)","dosł. „kulki wody”",1],["13-9",13,"花柄","はながら","wzór w kwiaty","がら",1],["13-10",13,"四角い","しかくい","kwadratowy, prostokątny","丸い(まるい) = okrągły",0],["13-11",13,"三角","さんかく","trójkąt","",0],["13-12",13,"正方形","せいほうけい","kwadrat","長方形(ちょうほうけい) = prostokąt",1],["13-13",13,"直径","ちょっけい","średnica","半径(はんけい) = promień",1],["13-14",13,"直線","ちょくせん","linia prosta","",0],["13-15",13,"直角","ちょっかく","kąt prosty","",0],["13-16",13,"厚い","あつい","gruby (książka, ściana)","PUŁAPKA: 暑い/熱い/厚い — wszystkie あつい",1],["13-17",13,"細い","ほそい","cienki, wąski (długi kształt)","薄い = cienki (płaski, np. papier); 太い ⇔ 細い",1],["13-18",13,"狭い","せまい","wąski, ciasny","⇔ 広い(ひろい)",0],["13-19",13,"〜め","〜め","trochę ~ (nieco)","長め = trochę długi; 太め = nieco gruby",1],["13-20",13,"白黒","しろくろ","czarno-biały","kolejność odwrotna niż po polsku",1],["14-0",14,"計る","はかる","mierzyć (czas)","PUŁAPKA: 計る (czas), 測る (długość), 量る (wagę) — wszystkie はかる",1],["14-1",14,"測る","はかる","mierzyć (długość, temperaturę)","",0],["14-2",14,"量る","はかる","ważyć (wagę)","",0],["14-3",14,"増える","ふえる","zwiększać się","⇔ 減る(へる); 増やす / 減らす = trans.",0],["14-4",14,"減少する","げんしょうする","zmniejszać się","⇔ 増加する(ぞうか)",0],["14-5",14,"激増する","げきぞうする","gwałtownie wzrosnąć","⇔ 激減(げきげん)",0],["14-6",14,"合計","ごうけい","suma","ごう",1],["14-7",14,"平均","へいきん","średnia","",0],["14-8",14,"倍","ばい","-krotność; podwójnie","2倍 = dwa razy więcej",0],["14-9",14,"〜以上","〜いじょう","~ i więcej (włącznie)","PUŁAPKA: 以上/以下 WŁĄCZNIE z liczbą; 未満 = poniżej (bez)",1],["14-10",14,"〜以内","〜いない","w ciągu ~, nie więcej niż","2時間以内 = w ciągu 2 godzin",0],["14-11",14,"〜未満","〜みまん","poniżej ~ (bez tej liczby)","18歳未満 = poniżej 18 (18 się nie liczy)",1],["14-12",14,"〜ずつ","〜ずつ","po ~ (każdy)","1人ずつ = po jednej osobie",0],["14-13",14,"ほぼ","ほぼ","prawie, niemal","ほぼ完成した",0],["14-14",14,"大体","だいたい","mniej więcej, w zasadzie","",0],["14-15",14,"大部分","だいぶぶん","większa część","だいぶ = sporo, znacznie",1],["14-16",14,"割","わり","10% (dziesiąta część)","3割 = 30%",1],["15-0",15,"登山","とざん","wspinaczka górska","と, nie のぼ. = 山登り",1],["15-1",15,"釣り","つり","wędkarstwo","",0],["15-2",15,"卓球","たっきゅう","tenis stołowy","たっ",1],["15-3",15,"柔道","じゅうどう","judo","じゅう",1],["15-4",15,"演奏する","えんそうする","grać (na instrumencie), wykonywać","楽器(がっき)を弾く(ひく)",1],["15-5",15,"弾く","ひく","grać (na pianinie, gitarze)","PUŁAPKA: ≠ 引く (ciągnąć) i ≠ 吹く (instrumenty dęte)",1],["15-6",15,"美術館","びじゅつかん","muzeum sztuki","博物館(はくぶつかん) = muzeum (historia, nauka)",0],["15-7",15,"小説","しょうせつ","powieść","",0],["15-8",15,"雑誌","ざっし","czasopismo","",0],["15-9",15,"旅館","りょかん","ryokan (japoński zajazd)","旅館に泊まる(とまる)",0],["15-10",15,"見物","けんぶつ","zwiedzanie, oglądanie","PUŁAPKA: けんぶつ, nie みもの (ciekawa rzecz do zobaczenia)",1],["15-11",15,"観光","かんこう","turystyka","",0],["15-12",15,"サークル","サークル","koło zainteresowań (studenckie)","nie „okrąg”",1],["15-13",15,"コンクール","コンクール","konkurs (artystyczny)","z francuskiego; コンクールに出場する(しゅつじょう)",1],["15-14",15,"出場する","しゅつじょうする","wziąć udział (w zawodach)","",0],["16-0",16,"切手を貼る","きってをはる","nakleić znaczek","貼る (kleić) ≠ 張る (rozciągać)",1],["16-1",16,"封筒","ふうとう","koperta","返信用封筒 = koperta zwrotna",1],["16-2",16,"同封する","どうふうする","załączyć w kopercie","写真を同封する",0],["16-3",16,"年賀状","ねんがじょう","kartka noworoczna","じょう",1],["16-4",16,"便せん","びんせん","papier listowy","PUŁAPKA: びん, nie べん",1],["16-5",16,"あて先","あてさき","adresat, adres docelowy","= お届け先(おとどけさき)",0],["16-6",16,"氏名","しめい","imię i nazwisko","PUŁAPKA: 指名 (wskazanie) też しめい",1],["16-7",16,"記入する","きにゅうする","wpisywać, wypełniać","用紙に記入する",0],["16-8",16,"速達","そくたつ","list ekspresowy","",0],["16-9",16,"書留","かきとめ","list polecony","czytanie kun: かきとめ",1],["16-10",16,"船便","ふなびん","poczta morska (zwykła)","ふな, nie ふね. 航空便(こうくうびん) = lotnicza",1],["16-11",16,"配達する","はいたつする","doręczać","",0],["16-12",16,"届ける","とどける","dostarczyć (coś)","届く (dotrzeć) – intrans.",1],["16-13",16,"受け取る","うけとる","odebrać","",0],["16-14",16,"はんこを押す","はんこをおす","przybić pieczątkę","",0],["16-15",16,"便りがある","たよりがある","mieć wieści od kogoś","PUŁAPKA: 便り = たより (wiadomość)",1],["16-16",16,"送料","そうりょう","koszt wysyłki","",0],["16-17",16,"小包","こづつみ","paczka","づつみ",1],["17-0",17,"誕生","たんじょう","narodziny","",0],["17-1",17,"育つ","そだつ","rosnąć, wychowywać się","⇔ 育てる = wychowywać (trans.)",0],["17-2",17,"育児","いくじ","opieka nad dzieckiem","PUŁAPKA: いくじ, nie そだじ = 子育て",1],["17-3",17,"幼稚園","ようちえん","przedszkole","",0],["17-4",17,"夢がかなう","ゆめがかなう","marzenie się spełnia","",0],["17-5",17,"希望を抱く","きぼうをいだく","żywić nadzieję","抱く = いだく (abstr.) / だく (tulić)",1],["17-6",17,"志望","しぼう","aspiracja, wybór (np. uczelni)","PUŁAPKA: 死亡 (śmierć) i 脂肪 (tłuszcz) też しぼう!",1],["17-7",17,"就職する","しゅうしょくする","dostać pracę","就 = しゅう",1],["17-8",17,"退職する","たいしょくする","odejść z pracy (na emeryturę)","= 会社をやめる",0],["17-9",17,"独立する","どくりつする","usamodzielnić się","",0],["17-10",17,"出会う","であう","spotkać (przypadkiem, pierwszy raz)","",0],["17-11",17,"付き合う","つきあう","chodzić ze sobą; towarzyszyć","dwa znaczenia: związek / dotrzymać towarzystwa",1],["17-12",17,"恋人","こいびと","ukochany/a, partner","",0],["17-13",17,"失恋する","しつれんする","zawód miłosny","",0],["17-14",17,"ふる","ふる","rzucić (kogoś)","ふられる = zostać rzuconym",1],["17-15",17,"離婚する","りこんする","rozwieść się","",0],["17-16",17,"寿命","じゅみょう","długość życia","みょう — nietypowe",1],["17-17",17,"葬式","そうしき","pogrzeb","",0],["17-18",17,"墓","はか","grób","",0],["17-19",17,"年をとる","としをとる","starzeć się","= 老いる(おいる)",0],["18-0",18,"選挙","せんきょ","wybory","",0],["18-1",18,"投票する","とうひょうする","głosować","",0],["18-2",18,"候補者","こうほしゃ","kandydat","",0],["18-3",18,"演説する","えんぜつする","wygłaszać przemówienie","ぜつ, nie せつ",1],["18-4",18,"首相","しゅしょう","premier","しょう",1],["18-5",18,"首都","しゅと","stolica","",0],["18-6",18,"地方","ちほう","region, prowincja","",0],["18-7",18,"田舎","いなか","wieś, prowincja","PUŁAPKA: czytanie specjalne (jukujikun)",1],["18-8",18,"郊外","こうがい","przedmieścia","PUŁAPKA: 公害(こうがい) = zanieczyszczenie środowiska!",1],["18-9",18,"市役所","しやくしょ","ratusz, urząd miasta","役人(やくにん) = urzędnik",1],["18-10",18,"住民","じゅうみん","mieszkaniec","",0],["18-11",18,"公共の","こうきょうの","publiczny","",0],["18-12",18,"権利","けんり","prawo (uprawnienie)","⇔ 義務(ぎむ) = obowiązek",0],["18-13",18,"治安がいい","ちあんがいい","bezpiecznie (niska przestępczość)","ち, nie じ",1],["18-14",18,"犯罪","はんざい","przestępstwo","犯罪を防ぐ(ふせぐ)",0],["18-15",18,"深刻な","しんこくな","poważny (problem)","",0],["18-16",18,"少子化","しょうしか","spadek dzietności","⇔ 高齢化(こうれいか) = starzenie się społ.",0],["18-17",18,"フリーター","フリーター","osoba żyjąca z dorywczych prac","nie „freelancer”!",1],["18-18",18,"公害","こうがい","zanieczyszczenie (środowiska)","",0],["18-19",18,"騒音","そうおん","hałas","",0],["18-20",18,"汚染する","おせんする","zanieczyszczać","",0],["19-0",19,"産業","さんぎょう","przemysł","",0],["19-1",19,"漁業","ぎょぎょう","rybołówstwo","ぎょ-ぎょう",1],["19-2",19,"農業","のうぎょう","rolnictwo","",0],["19-3",19,"消費する","しょうひする","konsumować, zużywać","",0],["19-4",19,"建設する","けんせつする","budować (drogi, lotniska)","建築(けんちく) = architektura, budowa domów",1],["19-5",19,"原料","げんりょう","surowiec","材料(ざいりょう) = materiał, składnik",1],["19-6",19,"石炭","せきたん","węgiel","せき, nie いし",1],["19-7",19,"燃料","ねんりょう","paliwo","",0],["19-8",19,"供給する","きょうきゅうする","dostarczać, zaopatrywać","",0],["19-9",19,"発電","はつでん","wytwarzanie prądu","原子力発電所",0],["19-10",19,"調節する","ちょうせつする","regulować","",0],["19-11",19,"自動","じどう","automatyczny","PUŁAPKA: 児童(じどう) = dziecko",1],["19-12",19,"組み立てる","くみたてる","składać, montować","",0],["19-13",19,"品質","ひんしつ","jakość","しつ, nie しち",1],["19-14",19,"性能","せいのう","wydajność, parametry","",0],["19-15",19,"規模","きぼ","skala","大規模 = na dużą skalę",0],["20-0",20,"鉄","てつ","żelazo, stal","",0],["20-1",20,"銅","どう","miedź, brąz","銅メダル = brązowy medal",1],["20-2",20,"金属","きんぞく","metal","",0],["20-3",20,"輪ゴム","わゴム","gumka recepturka","",0],["20-4",20,"ビニール袋","ビニールぶくろ","foliówka","ぶくろ (rendaku)",1],["20-5",20,"綿","めん","bawełna","też わた (wata)",1],["20-6",20,"ひもで結ぶ","ひもでむすぶ","związać sznurkiem","",0],["20-7",20,"文房具","ぶんぼうぐ","artykuły piśmiennicze","",0],["20-8",20,"針で縫う","はりでぬう","szyć igłą","",0],["20-9",20,"布","ぬの","materiał, tkanina","",0],["20-10",20,"ふきん","ふきん","ściereczka (do naczyń)","≠ ぞうきん (szmata do podłogi)",1],["20-11",20,"ほうきで掃く","ほうきではく","zamiatać miotłą","PUŁAPKA: 掃く/履く/吐く — wszystkie はく",1],["20-12",20,"ちりとり","ちりとり","szufelka","",0],["20-13",20,"棒","ぼう","kij, pręt","",0],["20-14",20,"板","いた","deska","",0],["20-15",20,"包丁","ほうちょう","nóż kuchenny","",0],["20-16",20,"まな板","まないた","deska do krojenia","",0],["20-17",20,"段ボール","だんボール","karton (tektura)","",0],["21-0",21,"宇宙","うちゅう","kosmos","",0],["21-1",21,"地球","ちきゅう","Ziemia (planeta)","",0],["21-2",21,"陸","りく","ląd","大陸(たいりく) = kontynent",0],["21-3",21,"砂漠","さばく","pustynia","",0],["21-4",21,"谷","たに","dolina","",0],["21-5",21,"気候","きこう","klimat","気温(きおん) = temperatura powietrza",1],["21-6",21,"温暖","おんだん","łagodny, ciepły (klimat)","地球温暖化 = globalne ocieplenie",0],["21-7",21,"湿度","しつど","wilgotność","湿気(しっけ) = wilgoć",1],["21-8",21,"蒸し暑い","むしあつい","parny","",0],["21-9",21,"湿る","しめる","wilgotnieć","PUŁAPKA: 閉める/締める/湿る — wszystkie しめる",1],["21-10",21,"乾燥する","かんそうする","wysychać, być suchym","PUŁAPKA: 感想(かんそう) = wrażenia!",1],["21-11",21,"異常気象","いじょうきしょう","anomalie pogodowe","",0],["21-12",21,"朝日が昇る","あさひがのぼる","wschodzi słońce","昇る (słońce) vs 登る (góra) vs 上る",1],["21-13",21,"日に焼ける","ひにやける","opalić się","",0],["21-14",21,"嵐","あらし","burza","",0],["21-15",21,"夕立","ゆうだち","ulewa popołudniowa","nietypowe czytanie",1],["21-16",21,"雷が鳴る","かみなりがなる","grzmi","雷が落ちる = piorun uderza",0],["21-17",21,"虹","にじ","tęcza","",0],["21-18",21,"酸素","さんそ","tlen","",0],["21-19",21,"二酸化炭素","にさんかたんそ","dwutlenek węgla","",0],["21-20",21,"震度","しんど","stopień siły trzęsienia (skala jap.)","",0],["21-21",21,"揺れる","ゆれる","trząść się, kołysać","",0],["22-0",22,"群れ","むれ","stado, ławica","",0],["22-1",22,"鯨","くじら","wieloryb","",0],["22-2",22,"亀","かめ","żółw","",0],["22-3",22,"蚊","か","komar","jedna sylaba",1],["22-4",22,"羽","はね","pióro, skrzydło","PUŁAPKA: 羽 = też わ (licznik ptaków)",1],["22-5",22,"しっぽ","しっぽ","ogon","",0],["22-6",22,"巣","す","gniazdo","",0],["22-7",22,"根","ね","korzeń","",0],["22-8",22,"芽が出る","めがでる","kiełkować (pąk)","芽 = め (≠ 目)",1],["22-9",22,"花が散る","はながちる","płatki opadają","散る = opadać, rozpraszać się",1],["22-10",22,"枯れる","かれる","więdnąć, usychać","枯れ葉 = zwiędły liść",0],["22-11",22,"紅葉","こうよう","jesienne liście","też もみじ (klon)",1],["22-12",22,"落ち葉","おちば","opadłe liście","",0],["22-13",22,"芝生を刈る","しばふをかる","kosić trawnik","刈る = ścinać",1],["22-14",22,"稲","いね","ryż (roślina)","ご飯 = ugotowany, 米 = ziarno, 稲 = roślina",1],["22-15",22,"畑を耕す","はたけをたがやす","orać pole","畑 = pole uprawne (nie ryżowe — to 田)",1],["22-16",22,"種をまく","たねをまく","siać nasiona","",0],["22-17",22,"収穫する","しゅうかくする","zbierać plony","",0],["23-0",23,"全身","ぜんしん","całe ciało","",0],["23-1",23,"ひじ","ひじ","łokieć","ひざ = kolano — łatwo pomylić",1],["23-2",23,"手首","てくび","nadgarstek","dosł. „szyja ręki”; 足首 = kostka",1],["23-3",23,"腰","こし","lędźwie, krzyż, biodra","腰が痛い = boli krzyż",1],["23-4",23,"尻","しり","pośladki","",0],["23-5",23,"脳","のう","mózg","",0],["23-6",23,"心臓","しんぞう","serce (organ)","心(こころ) = serce (uczucia)",1],["23-7",23,"胃","い","żołądek","jedna sylaba",1],["23-8",23,"血液","けつえき","krew","けつ (血 = ち samo)",1],["23-9",23,"筋肉","きんにく","mięśnie","",0],["23-10",23,"骨折する","こっせつする","złamać (kość)","= 骨を折る(ほねをおる). ★ 骨を折る też: zadać sobie trud",0],["23-11",23,"肌","はだ","skóra (cera)","",0],["23-12",23,"呼吸する","こきゅうする","oddychać","= 息をする; 息を吸う/吐く",0],["23-13",23,"消化する","しょうかする","trawić","PUŁAPKA: 消火(しょうか) = gaszenie pożaru",1],["23-14",23,"体温","たいおん","temperatura ciała","体温を測る (はかる)",1],["23-15",23,"体調","たいちょう","kondycja, samopoczucie fizyczne","体調が悪い",0],["23-16",23,"だるい","だるい","ospały, ociężały","",0],["23-17",23,"汗をかく","あせをかく","pocić się","かく, nie だす",1],["23-18",23,"咳","せき","kaszel","PUŁAPKA: 席/咳 — oba せき",1],["23-19",23,"傷","きず","rana, zadrapanie","傷が痛い",1],["23-20",23,"めまい","めまい","zawroty głowy","",0],["23-21",23,"吐き気","はきけ","mdłości","吐き気がする. 吐く(はく) = wymiotować",0],["23-22",23,"虫歯","むしば","próchnica, zepsuty ząb","dosł. „robaczy ząb”",1],["23-23",23,"診察","しんさつ","badanie lekarskie","医者に診て(みて)もらう",1],["23-24",23,"検査","けんさ","badanie, test","",0],["23-25",23,"治療","ちりょう","leczenie","",0],["23-26",23,"手術","しゅじゅつ","operacja","しゅじゅつ — trudna wymowa",1],["23-27",23,"看病する","かんびょうする","pielęgnować chorego","",0],["23-28",23,"予防","よぼう","zapobieganie","",0],["23-29",23,"うがい","うがい","płukanie gardła","",0],["23-30",23,"注射","ちゅうしゃ","zastrzyk","PUŁAPKA: 駐車(ちゅうしゃ) = parkowanie!",1],["23-31",23,"効く","きく","działać (lek)","PUŁAPKA: 聞く/聴く/効く/利く — wszystkie きく",1],["23-32",23,"精神","せいしん","psychika, duch","精神的なストレス",0],["24-0",24,"気持ちを込める","きもちをこめる","włożyć w coś serce","込める = wkładać; 心を込めて歌う",1],["24-1",24,"気分が悪い","きぶんがわるい","źle się czuć (fizycznie lub psychicznie)","PUŁAPKA: też „mdło mi”: 電車の中で気分が悪くなった",1],["24-2",24,"ほっとする","ほっとする","odczuć ulgę","nie „gorąco”!",1],["24-3",24,"満足","まんぞく","zadowolenie","",0],["24-4",24,"わくわくする","わくわくする","być podekscytowanym (radośnie)","≠ どきどき (serce bije, nerwy)",1],["24-5",24,"感動する","かんどうする","być wzruszonym, poruszonym","",0],["24-6",24,"笑顔","えがお","uśmiech, uśmiechnięta twarz","PUŁAPKA: えがお, nie わらいかお",1],["24-7",24,"つらい","つらい","ciężki, bolesny (emocjonalnie)","kanji 辛い = też からい!",1],["24-8",24,"悔しい","くやしい","frustrujący, „ale mnie wkurza” (po porażce)","≠ 惜しい (szkoda — było blisko)",1],["24-9",24,"不安","ふあん","niepokój","",0],["24-10",24,"不満","ふまん","niezadowolenie","",0],["24-11",24,"腹が立つ","はらがたつ","wściec się, złościć się","腹 = brzuch",1],["24-12",24,"いらいらする","いらいらする","być poirytowanym","",0],["24-13",24,"ため息をつく","ためいきをつく","westchnąć","",0],["24-14",24,"悩む","なやむ","martwić się, gryźć się","悩み = zmartwienie",0],["24-15",24,"緊張する","きんちょうする","denerwować się, być spiętym","",0],["24-16",24,"落ち着く","おちつく","uspokoić się","",0],["24-17",24,"うらやましい","うらやましい","zazdrościć (pozytywnie)","",0],["24-18",24,"なつかしい","なつかしい","wywołujący nostalgię","",0],["24-19",24,"平気","へいき","nic sobie nie robić, w porządku","平気な顔 = obojętna mina",1],["24-20",24,"期待する","きたいする","oczekiwać, liczyć na","",0],["24-21",24,"惜しい","おしい","szkoda (było blisko)","",0],["24-22",24,"涙","なみだ","łzy","",0],["25-0",25,"時間割","じかんわり","plan lekcji","わり",1],["25-1",25,"理科","りか","przyroda, nauki ścisłe","PUŁAPKA: ≠ 理解(りかい) = zrozumienie",1],["25-2",25,"観察","かんさつ","obserwacja","PUŁAPKA: 警察(けいさつ), 診察(しんさつ)",1],["25-3",25,"実験","じっけん","eksperyment","PUŁAPKA: 実験(eksperyment) vs 試験(egzamin)",1],["25-4",25,"地理","ちり","geografia","",0],["25-5",25,"物理","ぶつり","fizyka","ぶつ, nie もの",1],["25-6",25,"化学","かがく","chemia","PUŁAPKA: 科学 (nauka) też かがく! Japończycy mówią ばけがく dla odróżnienia",1],["25-7",25,"基礎","きそ","podstawy","",0],["25-8",25,"知識を身につける","ちしきをみにつける","nabyć wiedzę","身につける = przyswoić; też założyć (ubranie)",1],["25-9",25,"得意","とくい","mocna strona","⇔ 苦手(にがて) = słaba strona",0],["25-10",25,"暗記する","あんきする","uczyć się na pamięć","",0],["25-11",25,"自習","じしゅう","nauka samodzielna","",0],["25-12",25,"問題を解く","もんだいをとく","rozwiązać zadanie","解く = とく",1],["25-13",25,"満点","まんてん","maksymalna liczba punktów","",0],["25-14",25,"点が伸びる","てんがのびる","wyniki się poprawiają","伸びる = rosnąć, wydłużać się",1],["25-15",25,"成績","せいせき","oceny, wyniki","成績をつける = wystawiać oceny",0],["25-16",25,"カンニング","カンニング","ściąganie na egzaminie","PUŁAPKA: nie „cunning/sprytny”",1],["25-17",25,"参考書","さんこうしょ","podręcznik pomocniczy","",0],["25-18",25,"黒板","こくばん","tablica","",0],["25-19",25,"プリント","プリント","kserówka, materiał dla uczniów","",0],["25-20",25,"遠足","えんそく","wycieczka szkolna","",0],["25-21",25,"運動会","うんどうかい","dzień sportu w szkole","",0],["26-0",26,"受験する","じゅけんする","zdawać egzamin (wstępny)","",0],["26-1",26,"入試","にゅうし","egzamin wstępny","= 入学試験",0],["26-2",26,"進学する","しんがくする","pójść dalej do szkoły wyższej","",0],["26-3",26,"推薦","すいせん","rekomendacja","推薦状 = list polecający",0],["26-4",26,"教授","きょうじゅ","profesor","",0],["26-5",26,"講師","こうし","wykładowca","PUŁAPKA: 子牛/公私 też こうし",1],["26-6",26,"指導","しどう","kierowanie, opieka (naukowa)","",0],["26-7",26,"奨学金","しょうがくきん","stypendium","",0],["26-8",26,"休学","きゅうがく","urlop dziekański","",0],["26-9",26,"私立","しりつ","prywatny (szkoła)","PUŁAPKA: 市立 też しりつ; stąd わたくしりつ / いちりつ",1],["26-10",26,"専攻","せんこう","kierunek studiów, specjalizacja","",0],["26-11",26,"学部","がくぶ","wydział","",0],["26-12",26,"講義","こうぎ","wykład","休講 = odwołane zajęcia",1],["26-13",26,"提出する","ていしゅつする","złożyć (pracę)","",0],["26-14",26,"締め切り","しめきり","termin oddania","= 期限(きげん)",0],["26-15",26,"徹夜","てつや","zarwana noc","",0],["26-16",26,"単位","たんい","punkt kredytowy (ECTS); jednostka","単位を落とす = oblać przedmiot",1],["26-17",26,"ゼミ","ゼミ","seminarium","",0],["26-18",26,"調査する","ちょうさする","badać, przeprowadzać ankietę","",0],["27-0",27,"職業","しょくぎょう","zawód","",0],["27-1",27,"会社員","かいしゃいん","pracownik biurowy, etatowiec","",0],["27-2",27,"公務員","こうむいん","urzędnik państwowy","",0],["27-3",27,"社員","しゃいん","pracownik firmy","正社員 = na etacie",0],["27-4",27,"アルバイト","アルバイト","praca dorywcza","= バイト. ★ パート = praca na część etatu (często gospodynie)",0],["27-5",27,"給料","きゅうりょう","pensja","給料が出る = dostać wypłatę",0],["27-6",27,"残業","ざんぎょう","nadgodziny","",0],["27-7",27,"出張","しゅっちょう","delegacja","PUŁAPKA: ≠ 出勤 (pójście do pracy)",1],["27-8",27,"会議","かいぎ","zebranie","",0],["27-9",27,"書類","しょるい","dokumenty","",0],["27-10",27,"資格","しかく","kwalifikacje, uprawnienia","PUŁAPKA: 四角(しかく) = kwadrat; 視覚 = wzrok",1],["27-11",27,"面接","めんせつ","rozmowa kwalifikacyjna","",0],["27-12",27,"応募する","おうぼする","zgłosić się (na ofertę)","≠ 募集(ぼしゅう) = rekrutacja, nabór (ze strony firmy)",1],["27-13",27,"名刺","めいし","wizytówka","PUŁAPKA: 名詞(めいし) = rzeczownik",1],["27-14",27,"担当","たんとう","odpowiedzialny za ~","担当者 = osoba odpowiedzialna",0],["27-15",27,"転勤","てんきん","przeniesienie służbowe","転職 = zmiana pracy (pracodawcy)",1],["27-16",27,"昇進","しょうしん","awans","",0],["27-17",27,"営業","えいぎょう","sprzedaż; działalność (otwarte)","営業中 = czynne",0],["28-0",28,"画面","がめん","ekran","",0],["28-1",28,"キーを打つ","キーをうつ","stukać w klawisze","",0],["28-2",28,"印刷する","いんさつする","drukować","",0],["28-3",28,"ネットにつなぐ","ネットにつなぐ","podłączyć do internetu","",0],["28-4",28,"検索する","けんさくする","wyszukiwać","",0],["28-5",28,"添付する","てんぷする","załączyć (plik)","",0],["28-6",28,"保存する","ほぞんする","zapisać","",0],["28-7",28,"削除する","さくじょする","usunąć","",0],["28-8",28,"入力する","にゅうりょくする","wprowadzić (dane)","",0],["28-9",28,"受信","じゅしん","odbiór (maila)","⇔ 送信(そうしん) = wysłanie",0],["28-10",28,"返信","へんしん","odpowiedź (mail)","",0],["28-11",28,"転送する","てんそうする","przekazać dalej (forward)","",0],["29-0",29,"相手","あいて","partner, druga strona (rozmowy)","電話の相手",0],["29-1",29,"自分で","じぶんで","samemu","",0],["29-2",29,"新人","しんじん","nowicjusz","",0],["29-3",29,"目上の人","めうえのひと","osoba wyżej postawiona","nie „nad oczami”",1],["29-4",29,"年上","としうえ","starszy wiekiem","⇔ 年下(としした)",0],["29-5",29,"同い年","おないどし","w tym samym wieku","PUŁAPKA: おない, nie おなじ",1],["29-6",29,"仲","なか","relacja, stosunki","仲がいい = być w dobrych relacjach",0],["29-7",29,"親友","しんゆう","najlepszy przyjaciel","",0],["29-8",29,"〜同士","〜どうし","~ między sobą (ci sami)","女同士 = między kobietami",0],["29-9",29,"別々に","べつべつに","osobno","⇔ 一緒に",0],["29-10",29,"集団","しゅうだん","grupa, zbiorowość","",0],["29-11",29,"団体","だんたい","organizacja, grupa (zorganizowana)","",0],["29-12",29,"個人","こじん","osoba indywidualna","",0],["29-13",29,"入会する","にゅうかいする","wstąpić (do klubu)","",0],["29-14",29,"婦人","ふじん","dama, kobieta","婦人向け = dla pań",0],["29-15",29,"紳士","しんし","dżentelmen","紳士用 = męski",0],["29-16",29,"交流","こうりゅう","wymiana, kontakty","",0],["30-0",30,"外見","がいけん","wygląd zewnętrzny","= 見た目",0],["30-1",30,"スマートな","スマートな","szczupły","PUŁAPKA: nie „inteligentny”!",1],["30-2",30,"スタイルがいい","スタイルがいい","mieć dobrą figurę","nie „mieć styl”",1],["30-3",30,"幼い","おさない","małe dziecko, dziecinny","",0],["30-4",30,"陽気な","ようきな","wesoły, pogodny","",0],["30-5",30,"真面目","まじめ","poważny, sumienny","⇔ 不真面目",0],["30-6",30,"正直","しょうじき","szczery, uczciwy","しょう, nie せい",1],["30-7",30,"素直","すなお","posłuszny, szczery (bez przekory)","czytanie specjalne",1],["30-8",30,"乱暴","らんぼう","brutalny, gwałtowny","",0],["30-9",30,"大人しい","おとなしい","cichy, spokojny, grzeczny","nietypowy zapis: 大人 + しい",1],["30-10",30,"けちな","けちな","skąpy","",0],["30-11",30,"わがままな","わがままな","samolubny, kapryśny","",0],["30-12",30,"賢い","かしこい","mądry","",0],["30-13",30,"利口な","りこうな","bystry","",0],["30-14",30,"器用な","きような","zręczny (manualnie)","⇔ 不器用",0],["30-15",30,"熱心な","ねっしんな","zapalony, gorliwy","",0],["30-16",30,"真剣な","しんけんな","poważny, na serio","≠ 真面目 (cecha charakteru); 真剣 = postawa w danej chwili",1],["30-17",30,"慎重な","しんちょうな","ostrożny, rozważny","",0],["30-18",30,"礼儀正しい","れいぎただしい","uprzejmy, dobrze wychowany","",0],["30-19",30,"行儀がいい","ぎょうぎがいい","dobrze się zachowujący","ぎょう",1],["30-20",30,"勝手な","かってな","samowolny","PUŁAPKA: 勝手 nie ma nic wspólnego z „wygraną”",1],["30-21",30,"積極的","せっきょくてき","aktywny, przedsiębiorczy","⇔ 消極的(しょうきょくてき)",0],["30-22",30,"厳しい","きびしい","surowy, wymagający","",0],["30-23",30,"偉い","えらい","wielki, godny podziwu","też: ważny (偉い人 = szycha)",1],["30-24",30,"平凡な","へいぼんな","przeciętny, zwyczajny","",0],["31-0",31,"基本的な","きほんてきな","podstawowy","",0],["31-1",31,"豊かな","ゆたかな","bogaty, obfity","豊かな自然",1],["31-2",31,"貧しい","まずしい","biedny","PUŁAPKA: まずい = niesmaczny/kiepski",1],["31-3",31,"親しい","したしい","bliski (relacja)","",0],["31-4",31,"詳しい","くわしい","szczegółowy; znać się na","詳しい地図 / 車に詳しい",1],["31-5",31,"あいまいな","あいまいな","niejasny, dwuznaczny","",0],["31-6",31,"激しい","はげしい","gwałtowny, intensywny","",0],["31-7",31,"夢中","むちゅう","pochłonięty, zatracony w","夢中で読む",0],["31-8",31,"高価な","こうかな","drogi, kosztowny","PUŁAPKA: 効果/硬貨/高価 — wszystkie こうか",1],["31-9",31,"無駄な","むだな","daremny, zbędny","",0],["31-10",31,"可能な","かのうな","możliwy","⇔ 不可能",0],["31-11",31,"平らな","たいらな","płaski","",0],["31-12",31,"険しい","けわしい","stromy, surowy","",0],["31-13",31,"鋭い","するどい","ostry (nóż, wzrok)","⇔ 鈍い(にぶい)",0],["31-14",31,"当然","とうぜん","oczywiście, naturalnie","",0],["31-15",31,"当たり前","あたりまえ","oczywisty, normalny","",0],["31-16",31,"意外な","いがいな","nieoczekiwany","",0],["31-17",31,"くだらない","くだらない","bezwartościowy, głupi","",0],["31-18",31,"つまらない","つまらない","nudny","",0],["31-19",31,"あやしい","あやしい","podejrzany","",0],["31-20",31,"ぜいたくな","ぜいたくな","luksusowy, rozrzutny","",0],["31-21",31,"不安な","ふあんな","niespokojny","",0],["31-22",31,"恐ろしい","おそろしい","straszny, przerażający","",0],["31-23",31,"胸が苦しい","むねがくるしい","ciężko na sercu","",0],["31-24",31,"不思議な","ふしぎな","dziwny, tajemniczy","",0],["31-25",31,"興味深い","きょうみぶかい","bardzo interesujący","",0],["32-0",32,"いきなり","いきなり","nagle, bez uprzedzenia","= 突然(とつぜん)",0],["32-1",32,"しばらく","しばらく","przez jakiś czas","",0],["32-2",32,"あっという間に","あっというまに","w mgnieniu oka","",0],["32-3",32,"いつの間にか","いつのまにか","nie wiadomo kiedy","",0],["32-4",32,"正確に","せいかくに","dokładnie","PUŁAPKA: 性格(せいかく) = charakter!",1],["32-5",32,"具体的に","ぐたいてきに","konkretnie","",0],["32-6",32,"とうとう","とうとう","w końcu (po długim czasie)","= ついに; やっと = nareszcie (z ulgą)",0],["32-7",32,"なるべく","なるべく","w miarę możliwości","",0],["32-8",32,"やはり","やはり","jednak, tak jak myślałem","= やっぱり",0],["32-9",32,"意外に","いがいに","zaskakująco","PUŁAPKA: 以外(いがい) = poza, oprócz",1],["32-10",32,"とにかく","とにかく","w każdym razie","",0],["32-11",32,"ぜひ","ぜひ","koniecznie","",0],["32-12",32,"わざと","わざと","celowo","≠ わざわざ (specjalnie, zadając sobie trud)",1],["32-13",32,"きっと","きっと","na pewno","",0],["32-14",32,"たしか","たしか","o ile pamiętam","たしか独身 = chyba jest singlem (nie „na pewno”!)",1],["32-15",32,"かなり","かなり","dość, sporo","",0],["32-16",32,"ずいぶん","ずいぶん","bardzo, znacznie","",0],["32-17",32,"ものすごく","ものすごく","niesamowicie","",0],["32-18",32,"だいぶ","だいぶ","znacznie (zmiana)","だいぶ上達した",0],["32-19",32,"結構","けっこう","całkiem (nieźle)","PUŁAPKA: 結構です = „nie, dziękuję” / „wystarczy”",1],["32-20",32,"まあまあ","まあまあ","tak sobie","",0],["33-0",33,"表","おもて","przód, wierzch","też ひょう (tabela) ⇔ 裏(うら) = tył",1],["33-1",33,"中央","ちゅうおう","środek, centrum","",0],["33-2",33,"端","はし","krawędź, brzeg","PUŁAPKA: 橋/箸/端 — wszystkie はし",1],["33-3",33,"隅","すみ","kąt (pomieszczenia)","部屋の隅",0],["33-4",33,"奥","おく","głąb, tył (wnętrze)","",0],["33-5",33,"底","そこ","dno","",0],["33-6",33,"正面","しょうめん","front, naprzeciwko","しょう",1],["33-7",33,"向かい","むかい","naprzeciwko","向かいの家",0],["33-8",33,"斜め","ななめ","ukośnie, po przekątnej","斜め前",0],["33-9",33,"手前","てまえ","przed (po tej stronie)","一つ手前の駅 = stację przed",1],["33-10",33,"辺り","あたり","okolica","",0],["33-11",33,"周り","まわり","wokół, otoczenie","",0],["33-12",33,"周辺","しゅうへん","okolice","",0],["33-13",33,"逆","ぎゃく","odwrotny, przeciwny","",0],["33-14",33,"向き","むき","kierunek, orientacja","南向き = na południe",0],["33-15",33,"交差点","こうさてん","skrzyżowanie","",0],["33-16",33,"四つ角","よつかど","róg ulicy, skrzyżowanie","よつ",1],["33-17",33,"横断歩道","おうだんほどう","przejście dla pieszych","おう (横)",1],["33-18",33,"突き当たり","つきあたり","koniec ulicy (ślepy)","",0],["33-19",33,"横切る","よこぎる","przecinać (drogę)","",0],["33-20",33,"沿って","そって","wzdłuż","道に沿って",0],["33-21",33,"道に迷う","みちにまよう","zgubić drogę","",0],["34-0",34,"ざあざあ","ざあざあ","leje (mocny deszcz)","ぱらぱら = kropi",1],["34-1",34,"わいわい","わいわい","gwarnie, wesoło (grupa)","",0],["34-2",34,"にこにこ","にこにこ","uśmiechając się (stale)","にっこり = uśmiechnąć się raz",1],["34-3",34,"じっと","じっと","nieruchomo, wpatrując się","じろじろ = gapić się (niegrzecznie)",1],["34-4",34,"ぶつぶつ","ぶつぶつ","marudzić, mruczeć pod nosem","",0],["34-5",34,"ひそひそ","ひそひそ","szeptem","",0],["34-6",34,"ぺらぺら","ぺらぺら","płynnie (język); paplać","",0],["34-7",34,"だんだん","だんだん","stopniowo","どんどん = szybko, jedno za drugim",1],["34-8",34,"どんどん","どんどん","coraz szybciej, śmiało","遠慮しないでどんどん食べて",0],["34-9",34,"ぺこぺこ","ぺこぺこ","głodny jak wilk; kłaniać się","dwa znaczenia",1],["34-10",34,"ごくごく","ごくごく","pić duszkiem (glug glug)","",0],["34-11",34,"ますます","ますます","coraz bardziej","",0],["34-12",34,"うっかり","うっかり","przez nieuwagę","うっかりして忘れた",0],["34-13",34,"すっかり","すっかり","całkowicie","すっかり忘れた / 痛みがすっかりなくなった",0],["34-14",34,"はっきり","はっきり","wyraźnie, jasno","",0],["34-15",34,"ちゃんと","ちゃんと","porządnie, jak należy","= きちんと",0],["34-16",34,"しっかり","しっかり","solidnie, mocno, porządnie","しっかり閉める / しっかり食べる",0],["34-17",34,"きちんと","きちんと","starannie, w porządku","きちんと片づいている = schludnie posprzątane",1],["35-0",35,"生き生き","いきいき","pełen życia","",0],["35-1",35,"むっとする","むっとする","obruszyć się","",0],["35-2",35,"うんざりする","うんざりする","mieć dość","",0],["35-3",35,"むかむかする","むかむかする","mdlić; wściekać się","dwa znaczenia",1],["35-4",35,"すっきりする","すっきりする","poczuć się odświeżonym","",0],["35-5",35,"のんびりする","のんびりする","wyluzować się, odpoczywać","",0],["35-6",35,"ぴかぴか","ぴかぴか","lśniący (nowiutki)","",0],["35-7",35,"ごちゃごちゃ","ごちゃごちゃ","bałagan, chaos","",0],["35-8",35,"ぼろぼろ","ぼろぼろ","zniszczony, w strzępach","",0],["35-9",35,"ばらばら","ばらばら","rozrzucony, w nieładzie; osobno","",0],["35-10",35,"ぴったり","ぴったり","idealnie (pasuje)","",0],["35-11",35,"びしょびしょ","びしょびしょ","przemoczony","",0],["35-12",35,"たっぷり","たっぷり","obficie, dużo","",0],["35-13",35,"そっと","そっと","delikatnie, cicho","",0],["35-14",35,"さっさと","さっさと","szybko, bez ociągania","",0],["35-15",35,"ざっと","ざっと","pobieżnie, z grubsza","PUŁAPKA: ざっと ≠ じっくり (dokładnie)",1],["35-16",35,"じっくり","じっくり","dokładnie, spokojnie","",0],["35-17",35,"ぐっすり","ぐっすり","głęboko (spać)","",0],["35-18",35,"ぎりぎり","ぎりぎり","w ostatniej chwili, na styk","",0],["35-19",35,"そっくり","そっくり","łudząco podobny","",0],["35-20",35,"中古","ちゅうこ","używany (z drugiej ręki)","こ, nie ふる",1],["36-0",36,"知り合う","しりあう","poznać się","",0],["36-1",36,"互いに","たがいに","wzajemnie","助け合う = pomagać sobie",0],["36-2",36,"抱き合う","だきあう","obejmować się","",0],["36-3",36,"取り上げる","とりあげる","podjąć (temat); odebrać","dwa znaczenia",1],["36-4",36,"書き上げる","かきあげる","dokończyć pisanie","",0],["36-5",36,"生み出す","うみだす","stworzyć, wydać na świat","",0],["36-6",36,"呼び出す","よびだす","wezwać","",0],["36-7",36,"追い出す","おいだす","wyrzucić, przegonić","",0],["36-8",36,"泣き出す","なきだす","wybuchnąć płaczem","〜出す = zacząć nagle",1],["36-9",36,"降り出す","ふりだす","zacząć padać","",0],["36-10",36,"かけ直す","かけなおす","oddzwonić, zadzwonić ponownie","〜直す = zrobić od nowa",1],["36-11",36,"見直す","みなおす","przejrzeć ponownie; zmienić zdanie o","",0],["36-12",36,"入れ替える","いれかえる","wymienić, zamienić","",0],["36-13",36,"申し込む","もうしこむ","zgłosić się, złożyć wniosek","申込書 = formularz",0],["36-14",36,"押し込む","おしこむ","wepchnąć, upchnąć","",0],["36-15",36,"使いきる","つかいきる","zużyć do końca","〜きる = do końca",1],["36-16",36,"数えきれない","かぞえきれない","niezliczony","",0],["37-0",37,"通りかかる","とおりかかる","przechodzić akurat obok","",0],["37-1",37,"通り過ぎる","とおりすぎる","minąć, przejść obok","",0],["37-2",37,"見送る","みおくる","odprowadzić","też: odłożyć, zaniechać (計画を見送る)",1],["37-3",37,"見かける","みかける","zobaczyć przypadkiem","",0],["37-4",37,"見上げる","みあげる","spojrzeć w górę","⇔ 見下ろす(みおろす)",0],["37-5",37,"見落とす","みおとす","przeoczyć","",0],["37-6",37,"立ち止まる","たちどまる","zatrzymać się (idąc)","",0],["37-7",37,"取り入れる","とりいれる","wprowadzić, przyjąć (pomysł)","",0],["37-8",37,"取り付ける","とりつける","zamontować","",0],["37-9",37,"きっかけ","きっかけ","okazja, impuls","出会うきっかけ",0],["37-10",37,"聞き返す","ききかえす","dopytać, zapytać ponownie","",0],["37-11",37,"聞き取る","ききとる","zrozumieć ze słuchu","",0],["37-12",37,"言い忘れる","いいわすれる","zapomnieć powiedzieć","",0],["37-13",37,"書き間違える","かきまちがえる","źle napisać","",0],["37-14",37,"話しかける","はなしかける","zagadnąć","",0],["37-15",37,"追い越す","おいこす","wyprzedzić","≠ 追いつく (dogonić)",1],["38-0",38,"授業に出る","じゅぎょうにでる","iść na zajęcia","に出る = uczestniczyć",1],["38-1",38,"大学を出る","だいがくをでる","skończyć studia","PUŁAPKA: を出る = ukończyć / wyjść z",1],["38-2",38,"給料が出る","きゅうりょうがでる","dostać pensję","",0],["38-3",38,"人気が出る","にんきがでる","zyskać popularność","",0],["38-4",38,"宿題を出す","しゅくだいをだす","zadać / oddać pracę domową","dwuznaczne: nauczyciel zadaje, uczeń oddaje",1],["38-5",38,"電源を入れる","でんげんをいれる","włączyć zasilanie","",0],["38-6",38,"出席をとる","しゅっせきをとる","sprawdzać obecność","",0],["38-7",38,"連絡をとる","れんらくをとる","skontaktować się","",0],["38-8",38,"睡眠をとる","すいみんをとる","wysypiać się","",0],["38-9",38,"許可を取る","きょかをとる","uzyskać pozwolenie","",0],["38-10",38,"鍵をかける","かぎをかける","zamknąć na klucz","",0],["38-11",38,"心配をかける","しんぱいをかける","przysporzyć zmartwień","",0],["38-12",38,"迷惑をかける","めいわくをかける","sprawiać kłopot","",0],["38-13",38,"声をかける","こえをかける","zagadnąć, zawołać","",0],["38-14",38,"汚れがつく","よごれがつく","pobrudzić się","",0],["38-15",38,"傷がつく","きずがつく","porysować się","",0],["38-16",38,"連絡がつく","れんらくがつく","udaje się skontaktować","",0],["38-17",38,"都合がつく","つごうがつく","pasuje (termin)","都合 = つごう",1],["38-18",38,"火をつける","ひをつける","zapalić ogień","",0],["39-0",39,"席を立つ","せきをたつ","wstać od stołu, wyjść","",0],["39-1",39,"計画を立てる","けいかくをたてる","zaplanować","",0],["39-2",39,"雨が上がる","あめがあがる","deszcz ustaje","PUŁAPKA: 上がる ≠ „rośnie”, tu = przestaje padać",1],["39-3",39,"相談に乗る","そうだんにのる","udzielić porady","dosł. „wsiąść w konsultację”",1],["39-4",39,"誘いに乗る","さそいにのる","przyjąć zaproszenie / dać się namówić","",0],["39-5",39,"様子を見る","ようすをみる","poczekać i zobaczyć","",0],["39-6",39,"味を見る","あじをみる","spróbować smaku","",0],["39-7",39,"面倒を見る","めんどうをみる","opiekować się","面倒 = kłopot, ale 面倒を見る = zajmować się kimś",1],["39-8",39,"夢を見る","ゆめをみる","śnić","見る, nie する",1],["39-9",39,"自信がある","じしんがある","być pewnym siebie","PUŁAPKA: 地震(じしん) = trzęsienie ziemi",1],["39-10",39,"けがをする","けがをする","zranić się","",0],["39-11",39,"損をする","そんをする","stracić","⇔ 得をする",0],["39-12",39,"指輪をする","ゆびわをする","nosić pierścionek","",0],["39-13",39,"10万円する","じゅうまんえんする","kosztować 100 000 jenów","する = kosztować!",1],["39-14",39,"無理をする","むりをする","przemęczać się, forsować","",0],["40-0",40,"がまんする","がまんする","wytrzymać, znosić","",0],["40-1",40,"感心する","かんしんする","podziwiać","PUŁAPKA: 関心(かんしん) = zainteresowanie",1],["40-2",40,"興奮する","こうふんする","ekscytować się","",0],["40-3",40,"尊敬する","そんけいする","szanować, podziwiać","",0],["40-4",40,"反省する","はんせいする","zastanowić się nad błędem","≠ „odbicie”; to samokrytyka",1],["40-5",40,"握手する","あくしゅする","uścisnąć dłoń","",0],["40-6",40,"応援する","おうえんする","kibicować, wspierać","",0],["40-7",40,"乾杯する","かんぱいする","wznieść toast","",0],["40-8",40,"協力する","きょうりょくする","współpracować","",0],["40-9",40,"競争する","きょうそうする","rywalizować","",0],["40-10",40,"伝言する","でんごんする","przekazać wiadomość","",0],["40-11",40,"仲直りする","なかなおりする","pogodzić się","",0],["40-12",40,"拍手する","はくしゅする","klaskać","PUŁAPKA: 握手 (uścisk dłoni) vs 拍手 (oklaski)",1],["40-13",40,"無視する","むしする","ignorować","",0],["40-14",40,"通訳する","つうやくする","tłumaczyć ustnie","翻訳 = pisemnie",1],["40-15",40,"影響する","えいきょうする","wpływać","",0],["40-16",40,"延期する","えんきする","odłożyć (w czasie)","",0],["40-17",40,"活躍する","かつやくする","działać aktywnie, odnosić sukcesy","",0],["40-18",40,"故障する","こしょうする","zepsuć się (maszyna)","PUŁAPKA: 胡椒(こしょう) = pieprz",1],["40-19",40,"不足する","ふそくする","brakować","",0],["40-20",40,"変更する","へんこうする","zmieniać (plan)","",0],["40-21",40,"渋滞する","じゅうたいする","być zakorkowanym","",0],["40-22",40,"混雑する","こんざつする","być zatłoczonym","",0],["40-23",40,"横断する","おうだんする","przechodzić (przez ulicę)","",0],["41-0",41,"遠慮する","えんりょする","krępować się; powstrzymać się","ご遠慮ください = proszę NIE (zakaz)!",1],["41-1",41,"確認する","かくにんする","potwierdzić, sprawdzić","",0],["41-2",41,"記録する","きろくする","zapisać, rejestrować","記入 = wpisać do formularza",1],["41-3",41,"禁止する","きんしする","zakazać","",0],["41-4",41,"決定する","けっていする","zdecydować","",0],["41-5",41,"契約する","けいやくする","zawrzeć umowę","",0],["41-6",41,"交換する","こうかんする","wymienić","",0],["41-7",41,"撮影する","さつえいする","filmować, fotografować","",0],["41-8",41,"指示する","しじする","polecić, wydać instrukcję","PUŁAPKA: 支持(しじ) = poparcie",1],["41-9",41,"指定する","していする","wyznaczyć, określić","指定席",0],["41-10",41,"修正する","しゅうせいする","poprawić (tekst)","≠ 修理 (naprawić maszynę)",1],["41-11",41,"修理する","しゅうりする","naprawić","",0],["41-12",41,"宿泊する","しゅくはくする","nocować (w hotelu)","",0],["41-13",41,"整理する","せいりする","uporządkować","",0],["41-14",41,"宣伝する","せんでんする","reklamować","",0],["41-15",41,"追加する","ついかする","dodać","",0],["41-16",41,"登録する","とうろくする","zarejestrować","",0],["41-17",41,"発見する","はっけんする","odkryć","≠ 発明 (wynaleźć)",1],["41-18",41,"比較する","ひかくする","porównać","",0],["41-19",41,"冷凍する","れいとうする","zamrozić","",0],["41-20",41,"命令する","めいれいする","rozkazać","",0],["41-21",41,"利用する","りようする","korzystać","PUŁAPKA: 理由(りゆう) = powód",1],["42-0",42,"アップする","アップする","podnieść; wrzucić (do sieci)","⇔ ダウンする",0],["42-1",42,"アンケート","アンケート","ankieta","z francuskiego (enquête) — po angielsku survey",1],["42-2",42,"イメージ","イメージ","wyobrażenie, wizerunek","",0],["42-3",42,"オープンする","オープンする","otworzyć (nowy sklep)","",0],["42-4",42,"カットする","カットする","obciąć, ciąć (np. włosy, koszty)","",0],["42-5",42,"スタートする","スタートする","zacząć","⇔ ゴールする = dotrzeć do mety",0],["42-6",42,"チェックアウト","チェックアウト","wymeldowanie (hotel)","⇔ チェックイン",0],["42-7",42,"ノックする","ノックする","zapukać","",0],["42-8",42,"ホームステイ","ホームステイ","pobyt u rodziny goszczącej","",0],["42-9",42,"ミスする","ミスする","popełnić błąd","nie „panna”!",1],["42-10",42,"リサイクル","リサイクル","recykling","",0],["42-11",42,"レンタル","レンタル","wypożyczenie","",0],["42-12",42,"ゴールを決める","ゴールをきめる","wyznaczyć cel; strzelić gola","",0],["42-13",42,"ショックを受ける","ショックをうける","doznać szoku","",0],["42-14",42,"スイッチを切る","スイッチをきる","wyłączyć","⇔ スイッチを入れる",0],["42-15",42,"センスがいい","センスがいい","mieć dobry gust","センス = gust, wyczucie, nie „sens”",1],["42-16",42,"バランス","バランス","równowaga","",0],["42-17",42,"カジュアルな","カジュアルな","swobodny (strój)","",0],["42-18",42,"スムーズな","スムーズな","płynny, gładki (przebieg)","",0],["42-19",42,"アマチュア","アマチュア","amator","",0],["43-0",43,"頭が痛い","あたまがいたい","kłopotliwy (problem, od którego boli głowa)","też dosłownie: boli głowa",1],["43-1",43,"頭に来る","あたまにくる","wkurzyć się","",0],["43-2",43,"顔が広い","かおがひろい","mieć dużo znajomości","nie „szeroka twarz”",1],["43-3",43,"顔を出す","かおをだす","pokazać się (na chwilę)","",0],["43-4",43,"口が堅い","くちがかたい","umieć dochować tajemnicy","⇔ 口が軽い = gaduła",0],["43-5",43,"口に合う","くちにあう","przypaść do gustu (jedzenie)","",0],["43-6",43,"口を出す","くちをだす","wtrącać się","",0],["43-7",43,"耳が痛い","みみがいたい","przykro słuchać (bo prawda)","",0],["43-8",43,"耳にする","みみにする","zasłyszeć","",0],["43-9",43,"目が回る","めがまわる","kręci się w głowie (z zabiegania)","",0],["43-10",43,"目に浮かぶ","めにうかぶ","stawać przed oczami","",0],["43-11",43,"手が空く","てがあく","mieć wolne ręce, nie być zajętym","",0],["43-12",43,"手が足りない","てがたりない","brakuje rąk do pracy","",0],["43-13",43,"手を貸す","てをかす","pomóc","",0],["43-14",43,"気が合う","きがあう","dogadywać się","",0],["43-15",43,"気がする","きがする","mieć wrażenie","〜気がする",0],["43-16",43,"気がつく","きがつく","zauważyć","",0],["43-17",43,"気に入る","きにいる","spodobać się","お気に入り = ulubiony",0],["43-18",43,"気にする","きにする","przejmować się","",0],["43-19",43,"気になる","きになる","nie dawać spokoju, ciekawić","≠ 気にする (aktywnie się martwić)",1],["43-20",43,"気を使う","きをつかう","troszczyć się, starać się (dla kogoś)","≠ 気をつける (uważać)",1],["44-0",44,"痛む","いたむ","boleć","",0],["44-1",44,"悲しむ","かなしむ","smucić się","悲しみ = smutek",0],["44-2",44,"苦しむ","くるしむ","cierpieć","",0],["44-3",44,"暖まる","あたたまる","ogrzać się (pokój)","暖まる (powietrze) vs 温まる (zupa)",1],["44-4",44,"強める","つよめる","wzmocnić","⇔ 弱める(よわめる)",0],["44-5",44,"薄める","うすめる","rozcieńczyć","",0],["44-6",44,"近づく","ちかづく","zbliżać się","近づける = zbliżyć coś",0],["44-7",44,"喜び","よろこび","radość","",0],["44-8",44,"驚き","おどろき","zaskoczenie","",0],["44-9",44,"怒り","いかり","gniew","PUŁAPKA: いかり, nie おこり",1],["44-10",44,"願いを込める","ねがいをこめる","włożyć w coś życzenie","",0],["44-11",44,"行きの電車","いきのでんしゃ","pociąg tam (w jedną stronę)","⇔ 帰りの〜",0],["44-12",44,"迎えの車","むかえのくるま","samochód, który odbiera","",0],["44-13",44,"働き","はたらき","praca, funkcja (np. mózgu)","脳の働き",0],["44-14",44,"頼み","たのみ","prośba","頼みを聞く = spełnić prośbę",0],["44-15",44,"決まり","きまり","reguła","決まりを守る",0],["44-16",44,"続き","つづき","ciąg dalszy","",0],["44-17",44,"急ぎの用事","いそぎのようじ","pilna sprawa","",0],["44-18",44,"疲れ","つかれ","zmęczenie","疲れが残る",0],["45-0",45,"再〜","さい〜","ponowny ~","再利用 = ponowne użycie",0],["45-1",45,"最〜","さい〜","naj~","最新 = najnowszy, 最大 = największy",0],["45-2",45,"未〜","み〜","jeszcze nie ~","未経験 = bez doświadczenia, 未成年 = niepełnoletni",0],["45-3",45,"不〜","ふ/ぶ〜","nie~","不便 = ふべん, 不器用 = ぶきよう, 不健康",1],["45-4",45,"無〜","む/ぶ〜","bez~","無料, 無責任; ★ 無事 = ぶじ",0],["45-5",45,"非常識","ひじょうしき","brak taktu, nieobyczajny","非〜 = nie-",1],["45-6",45,"〜者","〜しゃ","osoba (rola)","担当者, 参加者, 応募者",0],["45-7",45,"〜員","〜いん","członek personelu","会社員, 店員, 係員",0],["45-8",45,"〜家","〜か","-ista, twórca","画家 = malarz, 専門家 = ekspert",0],["45-9",45,"〜師","〜し","zawód (wymagający wiedzy)","医師, 教師, 看護師",0],["45-10",45,"〜料","〜りょう","opłata","入場料, 手数料(てすうりょう)",0],["45-11",45,"〜代","〜だい","koszt (za coś)","電気代, バス代 ★ PUŁAPKA: 料/代/費/賃",0],["45-12",45,"〜費","〜ひ","wydatki","交通費, 会費, 学費",0],["45-13",45,"〜賃","〜ちん","opłata (czynsz, przejazd)","家賃, 運賃",0],["45-14",45,"〜中","〜ちゅう/じゅう","w trakcie / przez cały","電話中(ちゅう) vs 一日中(じゅう)",1],["45-15",45,"〜的","〜てき","-owy, -ny","具体的, 積極的",0],["45-16",45,"本人","ほんにん","dana osoba (osobiście)","本人確認 = weryfikacja tożsamości",0],["45-17",45,"〜製","〜せい","wyprodukowany w/z","日本製, 革製",0],["45-18",45,"〜品","〜ひん","produkt","食品, 作品(さくひん)",0]]}</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const MIN = 60000, DAY = 86400000, LSTEPS = [1, 10], RSTEPS = [10];
+const PARTS = [[1,15,'Część 1','Codzienne życie'],[16,30,'Część 2','Ludzie i świat'],[31,45,'Część 3','Opisy, czasowniki, wyrażenia']];
+const IN_CLAUDE = !!(window.claude && claude.use);
+const D = JSON.parse($('data').textContent);
+const CH = D.chapters;
+const CARDS = D.cards.map(a => ({id:a[0], ch:a[1], w:a[2], r:a[3], m:a[4], t:a[5], s:!!a[6]}));
+let S, deck = null, cur = null, shown = false, undoStack = [], waitTimer = null, served = 0;
+
+const blank = () => ({v:2, t:0, c:{}, day:{d:'', nd:{}}, set:{star:false, auto:true, slow:false, limit:20}});
+const today = () => { const d = new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); };
+const dayStart = t => { const d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chName = n => { const c = CH.find(x => x[0] === n); return c ? c[0] + '. ' + c[1] + ' — ' + c[2] : ''; };
+const dkey = () => deck === null ? 'all' : String(deck);
+
+function norm(o){
+  const b = blank(); if (!o || typeof o !== 'object') return b;
+  const day = Object.assign({}, b.day, o.day || {}); if (!day.nd || typeof day.nd !== 'object') day.nd = {};
+  const c = o.c && typeof o.c === 'object' ? o.c : {};
+  for (const k in c) if (!Array.isArray(c[k]) || c[k].length < 7) delete c[k];
+  return {v:2, t:+o.t||0, c, day, set:Object.assign(b.set, o.set || {})};
+}
+
+// ---------- persistence: browser + Claude account when available ----------
+let docRef = null, writing = false, again = false, saveT = null;
+function loadLocal(){ try { const j = localStorage.getItem('n3srs'); return j ? JSON.parse(j) : null; } catch(e){ return null; } }
+function writeLocal(){ try { localStorage.setItem('n3srs', JSON.stringify(S)); return true; } catch(e){ return false; } }
+function setSync(state, msg){ $('sync').textContent = msg; const c = $('cloud'); c.dataset.s = state; c.title = msg; c.setAttribute('aria-label', msg); }
+const OK_MSG = 'Postęp zapisany na koncie Claude — ten sam na każdym urządzeniu, na którym się zalogujesz.';
+const LOCAL_MSG = 'Postęp zapisany w tej przeglądarce. Co jakiś czas skopiuj kod kopii zapasowej poniżej.';
+function save(){ S.t = Date.now(); writeLocal(); clearTimeout(saveT); saveT = setTimeout(push, 1200); }
+async function push(){
+  if (!docRef) return;
+  if (writing){ again = true; return; }
+  writing = true; setSync('busy', 'Zapisywanie…');
+  try { await docRef.set(JSON.parse(JSON.stringify(S))); setSync('ok', OK_MSG); }
+  catch(e){
+    if (e && e.code === 'invalid_argument'){ docRef = null; setSync('local', 'To konto ma tylko podgląd tej strony, więc postęp zostaje w przeglądarce. Używaj kopii zapasowej poniżej.'); }
+    else setSync('local', 'Brak połączenia z kontem — postęp jest bezpieczny w przeglądarce, zapiszę przy następnej odpowiedzi.');
+  }
+  writing = false;
+  if (again){ again = false; push(); }
+}
+function adopt(o){ S = norm(o); writeLocal(); undoStack = []; $('undoBtn').disabled = true; refresh(); }
+async function pull(){
+  if (!docRef) return;
+  try {
+    const snap = await docRef.get();
+    if (snap.exists){ const r = norm(snap.data()); if (r.t > S.t) adopt(r); else if (S.t > r.t) push(); }
+    else if (S.t) push();
+    if (docRef) setSync('ok', OK_MSG);
+  } catch(e){ setSync('local', LOCAL_MSG); }
+}
+async function connect(){
+  if (!IN_CLAUDE){
+    setSync('local', LOCAL_MSG);
+    try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch(e){}
+    return;
+  }
+  try {
+    const db = await claude.use('db'), user = await claude.use('user');
+    const uid = db && user ? await user.id() : null;
+    if (!uid){ setSync('local', 'Zaloguj się do Claude, żeby postęp zapisywał się na koncie. ' + LOCAL_MSG); return; }
+    docRef = db.doc('data/users/' + uid + '/srs');
+    await pull();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  } catch(e){ setSync('local', LOCAL_MSG); }
+}
+
+// ---------- backup code ----------
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function encode(){
+  const json = JSON.stringify(S), raw = new TextEncoder().encode(json);
+  if (typeof CompressionStream !== 'undefined'){
+    try { const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); return 'N3Z1:' + b64(new Uint8Array(buf)); } catch(e){}
+  }
+  return 'N3J1:' + b64(raw);
+}
+async function decode(code){
+  code = code.trim().replace(/\s+/g, '');
+  if (code.startsWith('{')) return JSON.parse(code);
+  const [tag, body] = [code.slice(0, 5), code.slice(5)];
+  if (tag === 'N3J1:') return JSON.parse(new TextDecoder().decode(unb64(body)));
+  if (tag === 'N3Z1:'){
+    if (typeof DecompressionStream === 'undefined') throw new Error('old');
+    const buf = await new Response(new Blob([unb64(body)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+  throw new Error('bad');
+}
+function flash(id, t){ $(id).textContent = t; setTimeout(() => { if ($(id).textContent === t) $(id).textContent = ''; }, 4000); }
+$('copyCode').onclick = async () => {
+  const code = await encode(); $('codeBox').value = code;
+  try { await navigator.clipboard.writeText(code); flash('copyMsg', 'Skopiowano — wklej w notatkach.'); }
+  catch(e){ $('codeBox').select(); flash('copyMsg', 'Kod jest w polu poniżej — zaznacz i skopiuj.'); }
+};
+$('dlFile').hidden = IN_CLAUDE;
+$('dlFile').onclick = async () => {
+  const code = await encode(), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([code], {type:'text/plain'})); a.download = 'N3-postep-' + today() + '.txt';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+};
+let importArm = false;
+async function doImport(text){
+  try {
+    const o = norm(await decode(text)), n = Object.keys(o.c).length;
+    if (!importArm){ importArm = o; $('importBtn').textContent = 'Zastąpić obecny postęp? (' + n + ' kart) Kliknij ponownie'; return; }
+  } catch(e){ importArm = false; $('importBtn').textContent = 'Przywróć z kodu'; flash('importMsg', 'To nie wygląda na poprawny kod postępu.'); }
+}
+$('importBtn').onclick = async () => {
+  if (importArm && typeof importArm === 'object'){ const o = importArm; importArm = false; o.t = Date.now(); adopt(o); save(); $('importBtn').textContent = 'Przywróć z kodu'; flash('importMsg', 'Przywrócono postęp.'); renderStats(); return; }
+  if (!$('codeBox').value.trim()){ flash('importMsg', 'Najpierw wklej kod do pola.'); return; }
+  importArm = false; await doImport($("codeBox").value);
+};
+$('codeBox').oninput = () => { importArm = false; $('importBtn').textContent = 'Przywróć z kodu'; };
+$('upFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('codeBox').value = await f.text(); importArm = false; await doImport($('codeBox').value); e.target.value = ''; };
+
+// ---------- audio ----------
+let tts = null, jaVoice = null, wsBroken = false, sayId = 0;
+function pickVoice(){ try { const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang)); jaVoice = vs.find(v => /Kyoko|O-ren|Otoya|Hattori|Google/i.test(v.name)) || vs[0] || null; } catch(e){ jaVoice = null; } }
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch(e){}
+if (IN_CLAUDE) (async () => { try { tts = await claude.use('tts'); } catch(e){ tts = null; } updSpeak(); })();
+const sayText = c => c.r.split('/')[0].replace(/[〜~（）()]/g, '').trim();
+const hasWS = () => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+function updSpeak(){ $('speakBtn').hidden = !cur || !(tts || hasWS()); }
+function audioMsg(t){ $('amsg').textContent = t; $('amsg').hidden = !t; }
+function viaTTS(text, id){
+  const btn = $('speakBtn'), o = {rate: S.set.slow ? .75 : 1}; btn.classList.add('on');
+  return tts.speak(text, Object.assign({language:'ja'}, o))
+    .catch(e => (e && e.code === 'invalid_argument') ? tts.speak(text, o) : Promise.reject(e))
+    .then(() => { if (id === sayId) audioMsg(''); })
+    .catch(e => { if (id !== sayId) return; const c = e && e.code;
+      if (c === 'not_granted') audioMsg('Wymowa jest wyłączona w ustawieniach Claude dla tej strony.');
+      else if (c === 'busy' || c === 'rate_limited') audioMsg('Chwila — spróbuj ponownie za moment.');
+      else audioMsg('Nie udało się odtworzyć wymowy. Dotknij „Posłuchaj”, żeby spróbować ponownie.'); })
+    .finally(() => btn.classList.remove('on'));
+}
+function viaWS(text, id, fallback){
+  const btn = $('speakBtn');
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP'; if (jaVoice) u.voice = jaVoice; u.rate = S.set.slow ? .7 : .95;
+    let started = false;
+    u.onstart = () => { started = true; btn.classList.add('on'); audioMsg(''); };
+    u.onend = () => btn.classList.remove('on');
+    u.onerror = () => { btn.classList.remove('on'); if (!started && id === sayId && fallback){ wsBroken = true; fallback(); } };
+    speechSynthesis.speak(u); if (speechSynthesis.paused) speechSynthesis.resume();
+    setTimeout(() => { if (!started && id === sayId){ try { speechSynthesis.cancel(); } catch(e){} if (fallback){ wsBroken = true; fallback(); } else audioMsg('Brak dźwięku: dotknij „Posłuchaj”. Jeśli nadal cisza — wyłącz tryb cichy albo pobierz głos japoński w Ustawieniach → Dostępność → Mówiona zawartość → Głosy.'); } }, 1600);
+  } catch(e){ if (fallback){ wsBroken = true; fallback(); } }
+}
+function speak(){
+  if (!cur) return;
+  const text = sayText(cur), id = ++sayId;
+  if (!jaVoice) pickVoice();
+  if (jaVoice && !wsBroken && hasWS()) return viaWS(text, id, tts ? () => viaTTS(text, id) : null);
+  if (tts) return viaTTS(text, id);
+  if (hasWS()) return viaWS(text, id, null);
+  audioMsg('Ta przeglądarka nie obsługuje wymowy.');
+}
+
+// ---------- scheduling (SM-2 like Anki) ----------
+const st = id => S.c[id];  // [q, due, ivl, ef, step, reps, lapses]  q:1 learn 2 review 3 relearn
+const inDeck = (c, d) => (d === null || c.ch === d) && (!S.set.star || c.s);
+function rollDay(){ const d = today(); if (S.day.d !== d) S.day = {d, nd:{}}; }
+function newLeftFor(d, pool){ const k = d === null ? 'all' : String(d), lim = Math.max(0, (+S.set.limit||0) - (S.day.nd[k]||0)); let un = 0; for (const c of pool) if (!st(c.id)) un++; return Math.min(lim, un); }
+function countsFor(d){
+  const now = Date.now(), end = dayStart(now) + DAY, pool = CARDS.filter(c => inDeck(c, d));
+  let lrn = 0, rev = 0, young = 0, mature = 0, learning = 0, nw = 0;
+  for (const c of pool){ const s = st(c.id);
+    if (!s){ nw++; continue; }
+    if (s[0] !== 2){ learning++; if (s[1] < end) lrn++; }
+    else { if (s[1] <= now) rev++; if (s[2] >= 21) mature++; else young++; } }
+  return {nw:newLeftFor(d, pool), lrn, rev, pool, young, mature, learning, unseen:nw};
+}
+function pick(){
+  const now = Date.now(), pool = CARDS.filter(c => inDeck(c, deck));
+  const due = (c, f) => { const s = st(c.id); return s && f(s); };
+  const lrnDue = pool.filter(c => due(c, s => s[0] !== 2 && s[1] <= now)).sort((a,b) => st(a.id)[1] - st(b.id)[1]);
+  if (lrnDue.length) return {c:lrnDue[0], k:'lrn'};
+  const rev = pool.filter(c => due(c, s => s[0] === 2 && s[1] <= now));
+  const nw = newLeftFor(deck, pool) > 0 ? pool.find(c => !st(c.id)) : null;
+  if (rev.length && nw && (++served) % 4 === 0) return {c:nw, k:'new'};
+  if (rev.length){ rev.sort((a,b) => st(a.id)[1] - st(b.id)[1]); return {c:rev[Math.floor(Math.random()*Math.min(5, rev.length))], k:'rev'}; }
+  if (nw) return {c:nw, k:'new'};
+  const ahead = pool.filter(c => due(c, s => s[0] !== 2 && s[1] <= now + 20*MIN)).sort((a,b) => st(a.id)[1] - st(b.id)[1]);
+  return ahead.length ? {c:ahead[0], k:'lrn'} : null;
+}
+function schedule(s, g, now){
+  s = s ? s.slice() : [1, now, 0, 2.5, 0, 0, 0];
+  let [q, , ivl, ef, step, reps, lap] = s;
+  const fuzz = d => d < 3 ? d : Math.round(d * (0.95 + Math.random()*0.1));
+  const review = d => { d = Math.max(1, Math.round(d)); return [2, dayStart(now) + fuzz(d)*DAY, d, ef, 0, reps+1, lap]; };
+  if (q === 1 || q === 3){
+    const steps = q === 1 ? LSTEPS : RSTEPS;
+    if (g === 1) return [q, now + steps[0]*MIN, ivl, ef, 0, reps, lap];
+    if (g === 2){ const m = step === 0 && steps.length > 1 ? (steps[0]+steps[1])/2 : steps[step]; return [q, now + m*MIN, ivl, ef, step, reps, lap]; }
+    if (g === 3){ if (step + 1 < steps.length) return [q, now + steps[step+1]*MIN, ivl, ef, step+1, reps, lap]; return review(q === 1 ? 1 : Math.max(1, ivl)); }
+    return review(q === 1 ? 4 : Math.max(2, ivl + 1));
+  }
+  if (g === 1){ ef = Math.max(1.3, ef - .2); return [3, now + RSTEPS[0]*MIN, Math.max(1, Math.round(ivl*.2)), ef, 0, reps, lap+1]; }
+  if (g === 2){ ef = Math.max(1.3, ef - .15); return review(Math.max(ivl+1, ivl*1.2)); }
+  if (g === 3) return review(Math.max(ivl+1, ivl*ef));
+  ef = ef + .15; return review(Math.max(ivl+2, ivl*ef*1.3));
+}
+function fmtIvl(ms){
+  const m = ms / MIN;
+  if (m < 60) return Math.max(1, Math.round(m)) + ' min';
+  if (m < 1440) return Math.round(m/60) + ' godz.';
+  const d = Math.round(ms / DAY);
+  if (d < 31) return d + ' d';
+  if (d < 365) return (d/30).toFixed(1).replace('.', ',').replace(',0', '') + ' mies.';
+  return (d/365).toFixed(1).replace('.', ',') + ' r.';
+}
+
+// ---------- home (sections) ----------
+function meterHTML(k){
+  const t = k.pool.length || 1, seg = (n, col) => n ? `<b style="width:${(n/t*100).toFixed(2)}%;background:${col}"></b>` : '';
+  return seg(k.mature, '#3fbf7f') + seg(k.young, '#a7d8b9') + seg(k.learning, '#ef5a4a');
+}
+const num = (n, cls) => `<span class="${cls}${n ? '' : ' z'}">${n}</span>`;
+function renderHome(){
+  rollDay();
+  const a = countsFor(null);
+  $('allTrio').innerHTML = `<span class="c-new">${a.nw}<i>nowe</i></span><span class="c-lrn">${a.lrn}<i>nauka</i></span><span class="c-rev">${a.rev}<i>powtórki</i></span>`;
+  $('allSub').textContent = (S.set.star ? 'Tylko podchwytliwe ★ · ' : '') + a.pool.length + ' słów w 45 rozdziałach · poznane: ' + (a.pool.length - a.unseen);
+  $('allMeter').innerHTML = meterHTML(a);
+  $('parts').innerHTML = PARTS.map(([from, to, name, sub]) => {
+    const rows = CH.filter(c => c[0] >= from && c[0] <= to).map(c => {
+      const k = countsFor(c[0]);
+      return `<div class="deck" data-d="${c[0]}" role="button" tabindex="0" aria-label="Ucz się: ${esc(c[2])}">
+        <span class="no">${c[0]}</span><span><span class="t jp">${esc(c[1])}</span><br><span class="s">${esc(c[2])} · ${k.pool.length} słów</span></span>
+        <span class="cnt">${num(k.nw,'c-new')}${num(k.lrn,'c-lrn')}${num(k.rev,'c-rev')}</span>
+        <span class="bar2" aria-hidden="true">${meterHTML(k)}</span>
+        <span class="acts"><button class="mini p" data-study="${c[0]}">Ucz się</button><button class="mini" data-list="${c[0]}">Słowa</button></span></div>`;
+    }).join('');
+    return `<section class="part"><h2>${name} <span>rozdziały ${from}–${to} · ${sub}</span></h2><div class="decks">${rows}</div></section>`;
+  }).join('');
+  $('homeTip').textContent = IN_CLAUDE ? '' : 'Wskazówka: na iPhonie/iPadzie dodaj tę stronę do ekranu początkowego (Udostępnij → Do ekranu początkowego) — wtedy system nie kasuje zapisanego postępu. Raz na jakiś czas skopiuj też kod kopii zapasowej w ustawieniach.';
+}
+function showHome(){
+  clearTimeout(waitTimer); cur = null; deck = null;
+  try { speechSynthesis.cancel(); } catch(e){}
+  $('home').hidden = false; $('study').hidden = true; $('bar').hidden = true;
+  $('homeBtn').hidden = true; $('counts').hidden = true; $('undoBtn').hidden = true; $('spacer').hidden = false;
+  $('brand').innerHTML = 'N3 単語カード<small>powtórka</small>';
+  renderHome(); window.scrollTo(0, 0);
+}
+function startDeck(d){
+  deck = d; served = 0;
+  $('home').hidden = true; $('study').hidden = false; $('bar').hidden = false;
+  $('homeBtn').hidden = false; $('counts').hidden = false; $('undoBtn').hidden = false; $('spacer').hidden = true;
+  $('brand').textContent = d === null ? '全部の単語' : d + '. ' + (CH.find(c => c[0] === d) || ['', ''])[1];
+  closeSheets(); next(); window.scrollTo(0, 0);
+}
+$('parts').onclick = e => {
+  const l = e.target.closest('[data-list]'); if (l){ e.stopPropagation(); openWords(+l.dataset.list); return; }
+  const s = e.target.closest('[data-study]') || e.target.closest('[data-d]'); if (s) startDeck(+(s.dataset.study || s.dataset.d));
+};
+$('parts').onkeydown = e => { const s = e.target.closest('[data-d]'); if (s && (e.key === 'Enter' || e.key === ' ') && e.target === s){ e.preventDefault(); startDeck(+s.dataset.d); } };
+$('goAll').onclick = () => startDeck(null);
+$('homeBtn').onclick = showHome;
+
+function openWords(n){
+  const c = CH.find(x => x[0] === n), list = CARDS.filter(x => x.ch === n);
+  $('wTitle').textContent = c[0] + '. ' + c[1];
+  $('wSub').textContent = c[2] + ' · ' + list.length + ' słów · ★ ' + list.filter(x => x.s).length + ' podchwytliwych';
+  $('wList').innerHTML = list.map(x => {
+    const s = st(x.id), col = !s ? 'rgba(127,140,180,.4)' : s[0] !== 2 ? '#ef5a4a' : s[2] >= 21 ? '#3fbf7f' : '#a7d8b9';
+    return `<tr class="${x.s ? 'tr' : ''}"><td class="st"><b style="background:${col}"></b></td><td><span class="w jp">${esc(x.w)}</span>${x.r !== x.w ? `<br><span class="r jp">${esc(x.r)}</span>` : ''}</td><td>${x.s ? '★ ' : ''}${esc(x.m)}</td></tr>`;
+  }).join('');
+  $('wStudy').onclick = () => startDeck(n);
+  $('words').classList.add('open');
+}
+
+// ---------- study ----------
+function renderCounts(kind){
+  const k = countsFor(deck);
+  $('nNew').firstChild.nodeValue = k.nw; $('nLrn').firstChild.nodeValue = k.lrn; $('nRev').firstChild.nodeValue = k.rev;
+  $('nNew').classList.toggle('cur', kind === 'new'); $('nLrn').classList.toggle('cur', kind === 'lrn'); $('nRev').classList.toggle('cur', kind === 'rev');
+  return k;
+}
+function paint(p){
+  $('chap').textContent = chName(p.ch); $('star').textContent = p.s ? '★ podchwytliwe' : '';
+  $('word').textContent = p.w; $('word').classList.toggle('long', p.w.length > 6);
+  $('reading').textContent = p.r === p.w ? '' : p.r; $('mean').textContent = p.m;
+  $('note').textContent = p.t; $('note').classList.toggle('trap', p.s);
+  $('hint').hidden = false; $('showBtn').hidden = false; $('showBtn').textContent = 'Pokaż odpowiedź';
+  $('card').classList.remove('shown'); $('grades').hidden = true; shown = false; audioMsg(''); updSpeak();
+}
+function next(){
+  clearTimeout(waitTimer);
+  if ($('study').hidden) return;
+  rollDay();
+  const p = pick();
+  if (!p){ cur = null; renderDone(); return; }
+  cur = p.c; paint(cur); renderCounts(p.k);
+  if (S.set.auto) speak();
+}
+function renderDone(){
+  const k = renderCounts(), now = Date.now();
+  const pend = k.pool.map(c => st(c.id)).filter(s => s && s[0] !== 2).map(s => s[1]).sort((a,b) => a-b)[0];
+  $('chap').textContent = deck === null ? '' : chName(deck); $('star').textContent = ''; $('hint').hidden = true;
+  $('word').classList.add('long'); $('word').textContent = 'お疲れさま！';
+  $('reading').textContent = ''; $('note').textContent = ''; $('speakBtn').hidden = true; audioMsg('');
+  let msg = 'W tym rozdziale na dziś wszystko zrobione.';
+  if (pend){ msg = 'Następna karta w nauce za ' + fmtIvl(pend - now) + '.'; waitTimer = setTimeout(next, Math.max(5000, pend - now - 20*MIN + 1000)); }
+  else if (!k.pool.length) msg = 'W tym rozdziale nie ma słów ★ — wyłącz filtr w ustawieniach.';
+  else if (!k.unseen) msg = 'Wszystkie słowa z tej części są już w nauce. Wróć jutro na powtórki.';
+  $('mean').textContent = msg;
+  $('card').classList.add('shown'); $('grades').hidden = true;
+  $('showBtn').hidden = !k.unseen; $('showBtn').textContent = 'Dodaj 10 nowych słów na dziś';
+}
+function reveal(){
+  if (!cur){ const k = dkey(); S.day.nd[k] = (S.day.nd[k]||0) - 10; save(); next(); return; }
+  shown = true; $('card').classList.add('shown'); $('showBtn').hidden = true; $('grades').hidden = false; $('hint').hidden = true;
+  const now = Date.now(), s = st(cur.id);
+  for (let g = 1; g <= 4; g++) $('i'+g).textContent = fmtIvl(schedule(s, g, now)[1] - now);
+}
+function grade(g){
+  if (!cur || !shown) return;
+  const now = Date.now(), prev = st(cur.id), k = dkey();
+  undoStack.push({id:cur.id, prev: prev ? prev.slice() : null, k, n:S.day.nd[k]||0, deck}); if (undoStack.length > 30) undoStack.shift();
+  if (!prev) S.day.nd[k] = (S.day.nd[k]||0) + 1;
+  S.c[cur.id] = schedule(prev, g, now);
+  $('undoBtn').disabled = false; save(); next();
+}
+function undo(){
+  const u = undoStack.pop(); if (!u || $('study').hidden) return;
+  if (u.prev) S.c[u.id] = u.prev; else delete S.c[u.id];
+  S.day.nd[u.k] = u.n; save();
+  $('undoBtn').disabled = !undoStack.length;
+  const p = CARDS.find(c => c.id === u.id);
+  if (p){ cur = p; paint(p); renderCounts(); }
+}
+function refresh(){ if ($('study').hidden) renderHome(); else next(); if ($('sheet').classList.contains('open')) fillSettings(); }
+
+// ---------- settings ----------
+function fillSettings(){
+  $('optStar').checked = !!S.set.star; $('optAuto').checked = !!S.set.auto; $('optSlow').checked = !!S.set.slow; $('optLimit').value = S.set.limit;
+  renderStats();
+}
+function renderStats(){
+  let nw = 0, lrn = 0, young = 0, mature = 0;
+  for (const c of CARDS){ const s = st(c.id); if (!s) nw++; else if (s[0] !== 2) lrn++; else if (s[2] >= 21) mature++; else young++; }
+  $('stats').innerHTML = [[nw,'nowe'],[lrn,'w nauce'],[young,'młode (< 21 d)'],[mature,'opanowane (≥ 21 d)']].map(x => `<div class="stat"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+}
+function closeSheets(){ $('sheet').classList.remove('open'); $('words').classList.remove('open'); resetArm = false; importArm = false; $('resetBtn').textContent = 'Wyzeruj cały postęp'; $('importBtn').textContent = 'Przywróć z kodu'; }
+$('setBtn').onclick = () => { fillSettings(); $('sheet').classList.add('open'); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closeSheets(); refresh(); });
+['sheet','words'].forEach(id => $(id).onclick = e => { if (e.target === $(id)){ closeSheets(); refresh(); } });
+$('optStar').onchange = e => { S.set.star = e.target.checked; save(); };
+$('optAuto').onchange = e => { S.set.auto = e.target.checked; save(); };
+$('optSlow').onchange = e => { S.set.slow = e.target.checked; save(); };
+$('optLimit').onchange = e => { S.set.limit = Math.max(0, Math.min(500, parseInt(e.target.value)||0)); e.target.value = S.set.limit; save(); };
+let resetArm = false;
+$('resetBtn').onclick = () => {
+  if (!resetArm){ resetArm = true; $('resetBtn').textContent = 'Na pewno? Kliknij jeszcze raz'; return; }
+  const set = S.set; S = blank(); S.set = set; undoStack = []; $('undoBtn').disabled = true; save(); resetArm = false;
+  $('resetBtn').textContent = 'Wyzerowano'; renderStats();
+};
+
+// ---------- input ----------
+$('showBtn').onclick = reveal;
+$('grades').onclick = e => { const b = e.target.closest('[data-g]'); if (b) grade(+b.dataset.g); };
+$('speakBtn').onclick = e => { e.stopPropagation(); speak(); };
+$('card').onclick = e => { if (cur && !shown && !e.target.closest('button')) reveal(); };
+$('undoBtn').onclick = undo;
+document.addEventListener('keydown', e => {
+  if ($('sheet').classList.contains('open') || $('words').classList.contains('open')){ if (e.key === 'Escape'){ closeSheets(); refresh(); } return; }
+  if ($('study').hidden || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); if (!shown) reveal(); else grade(3); }
+  else if (/^[1-4]$/.test(e.key) && shown) grade(+e.key);
+  else if (e.key === 'r' || e.key === 'R') speak();
+  else if (e.key === 'z' || e.key === 'Z') undo();
+  else if (e.key === 'Escape') showHome();
+});
+
+// ---------- boot ----------
+const old = loadLocal();
+S = norm(old);
+if (old && old.day && 'n' in old.day && !old.day.nd) S.day = {d:'', nd:{}};   // from the first version
+showHome();
+connect();
+}
+</script>
+</body>
+</html>
